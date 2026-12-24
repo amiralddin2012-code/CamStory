@@ -24,6 +24,8 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --org app.camstory --project-name camstory --platforms=ios,android .
+      - name: Apply native platform configuration
+        run: bash setup_camstory.sh
       - name: Resolve packages
         run: flutter pub get
       - name: Install CocoaPods
