@@ -68,7 +68,7 @@ class FaceFilterService {
       return await mp.FaceDetector.create(
         model: model,
         enableTracking: true,
-        minFacePresenceConfidence: 0.0,
+        minFacePresenceConfidence: 0.5,
         withSegmentation: withSegmentation,
         segmentationConfig: segmentation,
         useCompiledModel: true,
