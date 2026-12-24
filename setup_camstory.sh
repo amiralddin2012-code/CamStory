@@ -74,6 +74,40 @@ p.write_text(s)
 PY
 fi
 
+
+# Ensure the CI release APK is signed and installable. This deliberately uses
+# the generated Android debug certificate for CI/test distribution only.
+# Production publishing must use a persistent private release keystore.
+if [[ -f android/app/build.gradle.kts ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/app/build.gradle.kts")
+s = p.read_text()
+needle = 'signingConfig = signingConfigs.getByName("debug")'
+if needle not in s:
+    match = re.search(r'(\\brelease\\s*\\{)', s)
+    if not match:
+        raise SystemExit("Could not locate Android release build type for signing.")
+    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
+p.write_text(s)
+PY
+elif [[ -f android/app/build.gradle ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/app/build.gradle")
+s = p.read_text()
+needle = "signingConfig signingConfigs.debug"
+if needle not in s:
+    match = re.search(r'(\\brelease\\s*\\{)', s)
+    if not match:
+        raise SystemExit("Could not locate Android release build type for signing.")
+    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
+p.write_text(s)
+PY
+fi
+
 # Keep MainActivity package aligned with the application ID.
 if [[ -d android/app/src/main/kotlin ]]; then
   mkdir -p android/app/src/main/kotlin/app/camstory/camera
