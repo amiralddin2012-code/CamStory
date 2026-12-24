@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
 import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 
 class FaceDetectionFrame {
@@ -75,7 +76,7 @@ class FaceFilterService {
     if (_closed || _processing || image.planes.isEmpty) return null;
     _processing = true;
     try {
-      final rotation = rotationForFrame(
+      final rotation = mp.rotationForFrame(
         width: image.width,
         height: image.height,
         sensorOrientation: camera.sensorOrientation,
@@ -83,7 +84,7 @@ class FaceFilterService {
         deviceOrientation: deviceOrientation,
       );
       const maxDimension = 640;
-      final imageSize = detectionSize(
+      final imageSize = mp.detectionSize(
         width: image.width,
         height: image.height,
         rotation: rotation,
@@ -94,7 +95,7 @@ class FaceFilterService {
       List<mp.Face> faces;
       ui.Image? skinMask;
       if (includeSkinMask) {
-        final preparedFrame = prepareCameraFrameFromImage(
+        final preparedFrame = mp.prepareCameraFrameFromImage(
           image,
           rotation: rotation,
         );
