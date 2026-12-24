@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/theme/app_theme.dart';
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -14,6 +16,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _haptics = true;
   bool _saveOriginal = false;
   String _language = 'العربية';
+  String _theme = 'violet';
   String _photoQuality = 'الأعلى المتاح';
   String _videoQuality = '1080p';
   int _timer = 0;
@@ -33,6 +36,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _haptics = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
       _language = prefs.getString('settings.language') ?? 'العربية';
+      _theme = prefs.getString('settings.theme') ?? 'violet';
+      AppTheme.themeName.value = _theme;
       _photoQuality = prefs.getString('settings.photoQuality') ?? 'الأعلى المتاح';
       _videoQuality = prefs.getString('settings.videoQuality') ?? '1080p';
       _timer = prefs.getInt('settings.timer') ?? 0;
@@ -134,6 +139,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ]),
                 _section('اللغة والمظهر', Icons.translate, [
+                  ListTile(
+                    title: const Text('لون واجهة التطبيق'),
+                    subtitle: const Text('اختر لون الهوية الرئيسي'),
+                    trailing: DropdownButton<String>(
+                      value: _theme,
+                      items: const [
+                        DropdownMenuItem(value: 'violet', child: Text('بنفسجي')),
+                        DropdownMenuItem(value: 'blue', child: Text('أزرق')),
+                        DropdownMenuItem(value: 'emerald', child: Text('زمردي')),
+                        DropdownMenuItem(value: 'amber', child: Text('ذهبي')),
+                        DropdownMenuItem(value: 'rose', child: Text('وردي')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _theme = v);
+                          AppTheme.themeName.value = v;
+                          _save('settings.theme', v);
+                        }
+                      },
+                    ),
+                  ),
                   ListTile(
                     title: const Text('لغة التطبيق'),
                     trailing: DropdownButton<String>(
