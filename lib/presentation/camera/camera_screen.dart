@@ -915,7 +915,9 @@ class _CameraScreenState extends State<CameraScreen>
       ])),
       Expanded(flex: 2, child: Center(child: LayoutBuilder(builder: (context, constraints) {
         final previewSize = controller.value.previewSize;
-        final isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
+        final deviceOrientation = controller.value.deviceOrientation;
+        final isPortrait = deviceOrientation == DeviceOrientation.portraitUp ||
+            deviceOrientation == DeviceOrientation.portraitDown;
         final previewWidth = previewSize == null
             ? constraints.maxWidth
             : (isPortrait ? previewSize.height : previewSize.width);
