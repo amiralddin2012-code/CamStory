@@ -106,7 +106,7 @@ s = p.read_text()
 import re
 s = re.sub(
     r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;",
-    "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\\n\\t\\t\\t\\tARCHS = arm64;",
+    "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n\t\t\t\tARCHS = arm64;",
     s,
 )
 p.write_text(s)
