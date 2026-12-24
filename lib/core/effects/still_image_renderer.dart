@@ -87,24 +87,20 @@ abstract final class StillImageRenderer {
     }
 
     final font = img.arial24;
-    final scale = (shortestSide / 480).clamp(0.7, 3.0);
     final headline = template.headline;
     final caption = template.caption;
     final textX = inset + (shortestSide * 0.035).round();
     final headlineY = bottom - (shortestSide * 0.16).round();
     final captionY = bottom - (shortestSide * 0.09).round();
-    final scaledFont = img.BitmapFont.from(font);
-    final fontSize = (24 * scale).round().clamp(12, 72);
 
     // Keep typography legible on both portrait and landscape captures.
     img.drawString(
       image,
       headline,
-      font: scaledFont,
+      font: font,
       x: textX,
       y: headlineY,
       color: accent,
-      wrap: true,
     );
     img.drawString(
       image,
@@ -116,16 +112,15 @@ abstract final class StillImageRenderer {
       wrap: true,
     );
     // A small accent marker reinforces the template even when text is empty.
-    if (fontSize > 0) {
-      img.fillRect(
-        image,
-        x1: textX,
-        y1: captionY - 5,
-        x2: textX + (shortestSide * 0.12).round(),
-        y2: captionY - 3,
-        color: accent,
-      );
-    }
+    img.drawLine(
+      image,
+      x1: textX,
+      y1: captionY - 4,
+      x2: textX + (shortestSide * 0.12).round(),
+      y2: captionY - 4,
+      color: accent,
+      thickness: thickness,
+    );
   }
 
   static int _channel(double value) => value.round().clamp(0, 255).toInt();
