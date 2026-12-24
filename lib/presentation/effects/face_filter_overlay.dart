@@ -91,7 +91,7 @@ class _FaceStickerPainter extends CustomPainter {
     // srcOver after applying the alpha mask; softLight on a transparent
     // CustomPaint layer made the previous skin tint effectively invisible.
     if (skinTone.id != 'off' && skinIntensity > 0 && skinMask != null) {
-      final strength = (0.12 + skinIntensity * 0.48).clamp(0.0, 0.60);
+      final strength = (0.12 + skinIntensity * 0.48).clamp(0.0, 0.60).toDouble();
       final tint = skinTone.color.withValues(alpha: strength);
       canvas.drawImageRect(
         skinMask!,
@@ -186,12 +186,12 @@ class _FaceStickerPainter extends CustomPainter {
           final irisCenter = Offset(eye.irisCenter.x, eye.irisCenter.y);
           canvas.drawCircle(
             irisCenter,
-            (irisBounds.width * 0.13).clamp(1.0, 4.0),
+            (irisBounds.width * 0.13).clamp(1.0, 4.0).toDouble(),
             Paint()..color = const Color(0xFF11131A),
           );
           canvas.drawCircle(
             irisCenter - Offset(irisBounds.width * 0.12, irisBounds.height * 0.12),
-            (irisBounds.width * 0.055).clamp(0.7, 2.0),
+            (irisBounds.width * 0.055).clamp(0.7, 2.0).toDouble(),
             Paint()..color = Colors.white.withValues(alpha: 0.9),
           );
         }
@@ -211,7 +211,7 @@ class _FaceStickerPainter extends CustomPainter {
               Paint()
                 ..color = preset.accent.withValues(alpha: 0.78)
                 ..style = PaintingStyle.stroke
-                ..strokeWidth = (faceRect.width * 0.008).clamp(1.0, 2.6),
+                ..strokeWidth = (faceRect.width * 0.008).clamp(1.0, 2.6).toDouble(),
             );
             canvas.restore();
           }
@@ -229,7 +229,7 @@ class _FaceStickerPainter extends CustomPainter {
           Paint()
             ..color = Colors.white.withValues(alpha: 0.72)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = (faceRect.width * 0.012).clamp(1.0, 2.4)
+            ..strokeWidth = (faceRect.width * 0.012).clamp(1.0, 2.4).toDouble()
             ..strokeCap = StrokeCap.round,
         );
       }
@@ -240,14 +240,14 @@ class _FaceStickerPainter extends CustomPainter {
           Paint()
             ..color = const Color(0xFF8C514A).withValues(alpha: 0.55)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = (faceRect.width * 0.009).clamp(0.8, 1.8)
+            ..strokeWidth = (faceRect.width * 0.009).clamp(0.8, 1.8).toDouble().toDouble()
             ..strokeCap = StrokeCap.round,
         );
         if (id == 'nose_button') {
           final tip = base[base.length ~/ 2];
           canvas.drawCircle(
             Offset(tip.x, tip.y),
-            (faceRect.width * 0.035).clamp(2.0, 6.0),
+            (faceRect.width * 0.035).clamp(2.0, 6.0).toDouble(),
             Paint()..color = preset.accent.withValues(alpha: 0.35),
           );
         }
