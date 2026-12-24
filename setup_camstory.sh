@@ -86,10 +86,11 @@ p = Path("android/app/build.gradle.kts")
 s = p.read_text()
 needle = 'signingConfig = signingConfigs.getByName("debug")'
 if needle not in s:
-    match = re.search(r'(\\brelease\\s*\\{)', s)
+    match = re.search(r'(\brelease\s*\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
+    s = s[:match.end()] + "
+            " + needle + s[match.end():]
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -100,10 +101,11 @@ p = Path("android/app/build.gradle")
 s = p.read_text()
 needle = "signingConfig signingConfigs.debug"
 if needle not in s:
-    match = re.search(r'(\\brelease\\s*\\{)', s)
+    match = re.search(r'(\brelease\s*\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
+    s = s[:match.end()] + "
+            " + needle + s[match.end():]
 p.write_text(s)
 PY
 fi
