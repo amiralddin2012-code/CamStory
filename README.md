@@ -9,8 +9,8 @@ A Flutter camera application targeting Android ARM64 (Android 9–15) and iOS (i
 - Countdown capture and recording lifecycle handling
 - Private app media library with saved captures, browsing, review and deletion
 - Local Hive initialization and SharedPreferences dependency for settings
-- Five selectable live color looks (Natural, Golden, Cool, Mono, Vintage)
-- Four story-frame templates (Clean, Memory, Story, Neon)
+- Nine selectable live color looks (Natural, Golden, Cool, Mono, Vintage, Cinematic, Vivid, Rose, Faded)
+- Seven story-frame templates (Clean, Memory, Story, Neon, Social, Travel, Minimal)
 - Still-image rendering engine: applies the selected 4x5 color matrix and burns the selected frame/title into the saved JPEG
 - Photo rendering runs in a background isolate to avoid blocking camera UI
 - Animated template text and a reusable live-preview overlay widget
