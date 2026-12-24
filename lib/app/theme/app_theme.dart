@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppTheme {
+  static const Color bgPrimary = Color(0xFF0B0D12);
+  static const Color accent = Color(0xFF8B5CF6);
+  static ThemeData get dark => forName('violet');
+
   static final ValueNotifier<String> themeName = ValueNotifier<String>('violet');
 
   static const Map<String, Color> accents = {
@@ -33,7 +37,6 @@ abstract final class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: textPrimary,
-      ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
