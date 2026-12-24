@@ -208,6 +208,10 @@ abstract final class EffectCatalog {
     vivid,
     rose,
     faded,
+    soft,
+    teal,
+    noir,
+    pastel,
   ];
 
   static EffectPreset byId(String id) =>
