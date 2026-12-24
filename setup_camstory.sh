@@ -63,6 +63,34 @@ p.write_text(s)
 PY
 fi
 
+# iOS deployment target and privacy descriptions; keep device architecture ARM64.
+if [[ -f ios/Runner.xcodeproj/project.pbxproj ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("ios/Runner.xcodeproj/project.pbxproj")
+s = p.read_text()
+import re
+s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;", s)
+if "EXCLUDED_ARCHS[sdk=iphonesimulator*]" not in s:
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\\n\\t\\t\\t\\tARCHS = arm64;", 1)
+p.write_text(s)
+PY
+fi
+
+if [[ -f ios/Runner/Info.plist ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import plistlib
+p = Path("ios/Runner/Info.plist")
+with p.open("rb") as f:
+    data = plistlib.load(f)
+data.setdefault("NSCameraUsageDescription", "CamStory needs camera access to capture photos and videos.")
+data.setdefault("NSMicrophoneUsageDescription", "CamStory needs microphone access to record video with audio.")
+with p.open("wb") as f:
+    plistlib.dump(data, f)
+PY
+fi
+
 echo "Running dependency resolution..."
 flutter pub get
 echo "CamStory setup completed."
