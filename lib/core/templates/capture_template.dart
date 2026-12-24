@@ -72,7 +72,7 @@ abstract final class TemplateCatalog {
     id: 'minimal',
     name: 'Minimal',
     headline: 'MOMENTS',
-    caption: '',
+    caption: 'STAY PRESENT',
     accent: Color(0xFFE5E7EB),
   );
 
