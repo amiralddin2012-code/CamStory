@@ -8,16 +8,18 @@ class EffectFilter extends StatelessWidget {
   const EffectFilter({
     super.key,
     required this.preset,
+    this.intensity = 1.0,
     required this.child,
   });
 
   final EffectPreset preset;
+  final double intensity;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return ColorFiltered(
-      colorFilter: preset.colorFilter,
+      colorFilter: preset.colorFilterAt(intensity),
       child: child,
     );
   }
