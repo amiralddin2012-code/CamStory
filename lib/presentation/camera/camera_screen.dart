@@ -1017,7 +1017,7 @@ class _CameraScreenState extends State<CameraScreen>
                 onSelected: (_) => unawaited(_selectVisualEffect(p)), visualDensity: VisualDensity.compact),
             )).toList(),
           )),
-          if (!_isRecording && _activeEffect.id != EffectCatalog.neutral.id)
+          if (!_isRecording)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(children: [
