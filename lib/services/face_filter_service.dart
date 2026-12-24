@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 
 class FaceDetectionFrame {
@@ -94,6 +95,7 @@ class FaceFilterService {
     CameraDescription camera,
     DeviceOrientation deviceOrientation, {
     bool includeSkinMask = false,
+    bool requireIris = false,
   }) async {
     if (_closed || _processing || image.planes.isEmpty) return null;
     _processing = true;
@@ -135,7 +137,7 @@ class FaceFilterService {
         if (preparedFrame == null) return null;
         final result = await detector.detectFacesWithSegmentationFromCameraFrame(
           preparedFrame,
-          mode: mp.FaceDetectionMode.full,
+          mode: requireIris ? mp.FaceDetectionMode.full : mp.FaceDetectionMode.standard,
           maxDim: maxDimension,
         );
         faces = result.faces;
@@ -147,7 +149,7 @@ class FaceFilterService {
         faces = await detector.detectFacesFromCameraImage(
           image,
           rotation: rotation,
-          mode: mp.FaceDetectionMode.full,
+          mode: requireIris ? mp.FaceDetectionMode.full : mp.FaceDetectionMode.standard,
           maxDim: maxDimension,
         );
       }
@@ -171,49 +173,28 @@ class FaceFilterService {
     }
   }
 
-  Future<ui.Image> _makeAlphaMask(mp.MulticlassSegmentationMask mask) {
-    // The model letterboxes non-square camera frames. Crop its valid image
-    // region before displaying the mask, otherwise the skin layer is stretched
-    // over the face and drifts away from the underlying camera pixels.
+  Future<ui.Image> _makeAlphaMask(mp.MulticlassSegmentationMask mask) async {
     final valid = mp.maskValidRegion(mask);
     final width = valid.x1 - valid.x0;
     final height = valid.y1 - valid.y0;
     if (width <= 0 || height <= 0) {
       throw StateError('Invalid face-skin segmentation valid region.');
     }
-    final rgba = Uint8List(width * height * 4);
-    // A pixel is tinted only when Face Skin is its highest-probability class.
-    // This explicitly rejects hair, body skin, clothes, background and other.
     final classMasks = List<Float32List>.generate(
       6,
       (classIndex) => mask.classMask(classIndex),
       growable: false,
     );
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        final sourceIndex = (y + valid.y0) * mask.width + (x + valid.x0);
-        var winningClass = 0;
-        var winningProbability = classMasks[0][sourceIndex];
-        for (var classIndex = 1; classIndex < 6; classIndex++) {
-          final candidate = classMasks[classIndex][sourceIndex];
-          if (candidate > winningProbability) {
-            winningProbability = candidate;
-            winningClass = classIndex;
-          }
-        }
-        final probability = classMasks[3][sourceIndex].clamp(0.0, 1.0);
-        final t = winningClass == 3
-            ? ((probability - 0.16) / 0.72).clamp(0.0, 1.0).toDouble()
-            : 0.0;
-        // Smoothstep avoids a hard halo at the semantic class boundary.
-        final alpha = t * t * (3.0 - 2.0 * t);
-        final offset = (y * width + x) * 4;
-        rgba[offset] = 255;
-        rgba[offset + 1] = 255;
-        rgba[offset + 2] = 255;
-        rgba[offset + 3] = (alpha * 255).round();
-      }
-    }
+    // The six-class per-pixel pass is CPU-heavy on mid-range phones. Keep it
+    // off the UI isolate; only the final ui.Image creation returns to Flutter.
+    final rgba = await compute(_buildFaceSkinMaskPixels, <String, Object>{
+      'width': width,
+      'height': height,
+      'maskWidth': mask.width,
+      'x0': valid.x0,
+      'y0': valid.y0,
+      'classes': classMasks,
+    });
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       rgba,
@@ -224,6 +205,42 @@ class FaceFilterService {
     );
     return completer.future;
   }
+}
+
+Uint8List _buildFaceSkinMaskPixels(Map<String, Object> input) {
+  final width = input['width']! as int;
+  final height = input['height']! as int;
+  final maskWidth = input['maskWidth']! as int;
+  final x0 = input['x0']! as int;
+  final y0 = input['y0']! as int;
+  final classes = input['classes']! as List<Float32List>;
+  final rgba = Uint8List(width * height * 4);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final sourceIndex = (y + y0) * maskWidth + (x + x0);
+      var winningClass = 0;
+      var winningProbability = classes[0][sourceIndex];
+      for (var classIndex = 1; classIndex < 6; classIndex++) {
+        final candidate = classes[classIndex][sourceIndex];
+        if (candidate > winningProbability) {
+          winningProbability = candidate;
+          winningClass = classIndex;
+        }
+      }
+      final probability = classes[3][sourceIndex].clamp(0.0, 1.0).toDouble();
+      final t = winningClass == 3
+          ? ((probability - 0.16) / 0.72).clamp(0.0, 1.0).toDouble()
+          : 0.0;
+      final alpha = t * t * (3.0 - 2.0 * t);
+      final offset = (y * width + x) * 4;
+      rgba[offset] = 255;
+      rgba[offset + 1] = 255;
+      rgba[offset + 2] = 255;
+      rgba[offset + 3] = (alpha * 255).round();
+    }
+  }
+  return rgba;
+}
 
   Future<void> close() async {
     if (_closed) return;
