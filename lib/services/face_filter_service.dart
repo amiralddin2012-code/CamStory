@@ -123,13 +123,31 @@ class FaceFilterService {
       throw StateError('Invalid face-skin segmentation valid region.');
     }
     final rgba = Uint8List(width * height * 4);
-    final probabilities = mask.faceSkinMask;
+    // A pixel is tinted only when Face Skin is its highest-probability class.
+    // This explicitly rejects hair, body skin, clothes, background and other.
+    final classMasks = List<Float32List>.generate(
+      6,
+      (classIndex) => mask.classMask(classIndex),
+      growable: false,
+    );
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
         final sourceIndex = (y + valid.y0) * mask.width + (x + valid.x0);
-        final probability = probabilities[sourceIndex].clamp(0.0, 1.0);
-        // Keep soft probability edges while suppressing low-confidence bleed.
-        final alpha = ((probability - 0.08) / 0.84).clamp(0.0, 1.0);
+        var winningClass = 0;
+        var winningProbability = classMasks[0][sourceIndex];
+        for (var classIndex = 1; classIndex < 6; classIndex++) {
+          final candidate = classMasks[classIndex][sourceIndex];
+          if (candidate > winningProbability) {
+            winningProbability = candidate;
+            winningClass = classIndex;
+          }
+        }
+        final probability = classMasks[3][sourceIndex].clamp(0.0, 1.0);
+        final t = winningClass == 3
+            ? ((probability - 0.16) / 0.72).clamp(0.0, 1.0).toDouble()
+            : 0.0;
+        // Smoothstep avoids a hard halo at the semantic class boundary.
+        final alpha = t * t * (3.0 - 2.0 * t);
         final offset = (y * width + x) * 4;
         rgba[offset] = 255;
         rgba[offset + 1] = 255;
