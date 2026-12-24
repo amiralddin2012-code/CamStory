@@ -1,7 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-/// A small local-file player used by the media review screen.
+/// Plays a locally stored CamStory video capture.
 class VideoReviewPlayer extends StatefulWidget {
   const VideoReviewPlayer({super.key, required this.path});
 
@@ -18,10 +20,8 @@ class _VideoReviewPlayerState extends State<VideoReviewPlayer> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.file(
-      // File is accepted as a File path by the plugin's file constructor.
-      __file(widget.path),
-    )..initialize().then((_) {
+    _controller = VideoPlayerController.file(File(widget.path))
+      ..initialize().then((_) {
         if (mounted) setState(() {});
       }).catchError((Object _) {
         if (mounted) setState(() => _failed = true);
@@ -50,9 +50,11 @@ class _VideoReviewPlayerState extends State<VideoReviewPlayer> {
             IconButton.filledTonal(
               onPressed: () {
                 setState(() {
-                  _controller.value.isPlaying
-                      ? _controller.pause()
-                      : _controller.play();
+                  if (_controller.value.isPlaying) {
+                    _controller.pause();
+                  } else {
+                    _controller.play();
+                  }
                 });
               },
               icon: Icon(
@@ -64,15 +66,4 @@ class _VideoReviewPlayerState extends State<VideoReviewPlayer> {
       ),
     );
   }
-}
-
-dynamic __file(String path) {
-  // Avoid a public API exposing File in this widget's constructor.
-  return _LocalFile(path).file;
-}
-
-class _LocalFile {
-  _LocalFile(this.path);
-  final String path;
-  Object get file => throw UnimplementedError('Use dart:io File constructor');
 }
