@@ -199,7 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const ListTile(
                     title: Text('إصدار التطبيق'),
-                    subtitle: Text('1.0.0 • Android 9+ • iOS 13+'),
+                    subtitle: Text('1.0.1 • Android 9+ • iOS 13+'),
                   ),
                   ListTile(
                     leading: const Icon(Icons.code),
