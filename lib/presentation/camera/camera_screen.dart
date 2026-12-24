@@ -190,7 +190,11 @@ class _CameraScreenState extends State<CameraScreen>
     try {
       if (oldController.value.isRecordingVideo) {
         final capture = await oldController.stopVideoRecording();
-        await MediaService.importCapture(capture.path, isVideo: true);
+        await MediaService.importCapture(
+          capture.path,
+          isVideo: true,
+          audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
+        );
       }
     } catch (_) {
       // The camera may already have stopped while the app entered background.
@@ -645,7 +649,7 @@ class _CameraScreenState extends State<CameraScreen>
             const Padding(
               padding: EdgeInsets.only(top: 5),
               child: Text(
-                'محرك معالجة الصوت الخام قيد التجهيز؛ اختيار المؤثر يُحفظ الآن، لكنه لن يغيّر الصوت داخل ملف الفيديو حتى اكتمال دمج المعالجة مع التصدير.',
+                'تُطبّق مؤثرات الصوت على مسار AAC بعد التسجيل في Android مع إبقاء مسار الفيديو دون إعادة ترميز.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.amberAccent, fontSize: 10),
               ),
@@ -845,7 +849,11 @@ class _CameraScreenState extends State<CameraScreen>
     _recordingTimer = null;
     try {
       final file = await controller.stopVideoRecording();
-      await MediaService.importCapture(file.path, isVideo: true);
+      await MediaService.importCapture(
+        file.path,
+        isVideo: true,
+        audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
+      );
       if (!mounted) return;
       setState(() {
         _isRecording = false;
