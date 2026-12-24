@@ -106,9 +106,6 @@ class _CameraScreenState extends State<CameraScreen>
       _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
       _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
-      _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
-      _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
-      _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
     });
     await _initializeCamera();
   }
@@ -129,6 +126,11 @@ class _CameraScreenState extends State<CameraScreen>
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
       _photoQuality = switch (prefs.getString('settings.photoQuality') ?? 'الأعلى المتاح') { 'عالية' => 84, 'متوسطة' => 72, _ => 94 };
+      _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
+      _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
+      _selectedAudioEffectId = AudioEffectCatalog.byId(
+        prefs.getString('settings.audioEffect') ?? 'original',
+      ).id;
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
