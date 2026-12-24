@@ -72,4 +72,4 @@ Captured media is copied into the app's private documents directory under `CamSt
 
 ## CI
 
-GitHub Actions runs dependency resolution, static analysis, tests and an Android ARM64 release build. The generated APK is uploaded as a workflow artifact when the build succeeds. iOS builds require macOS with Xcode.
+GitHub Actions runs dependency resolution, static analysis, tests and an Android ARM64 release build. The generated APK is uploaded as a workflow artifact when the build succeeds. Android is the active build target; the iOS workflow is currently manual-only and will be resumed after Android stabilization.
