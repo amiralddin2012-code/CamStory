@@ -15,6 +15,7 @@ abstract final class StillImageRenderer {
     required EffectPreset effect,
     required CaptureTemplate template,
     int quality = 92,
+    double intensity = 1.0,
   }) {
     if (quality < 1 || quality > 100) {
       throw ArgumentError.value(quality, 'quality', 'Must be 1..100.');
@@ -29,7 +30,7 @@ abstract final class StillImageRenderer {
       height: decoded.height,
       numChannels: 4,
     );
-    final matrix = effect.matrix;
+    final matrix = effect.matrixAt(intensity);
     if (matrix.length != 20) {
       throw ArgumentError('A color matrix must contain exactly 20 values.');
     }
