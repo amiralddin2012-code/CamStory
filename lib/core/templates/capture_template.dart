@@ -52,5 +52,31 @@ abstract final class TemplateCatalog {
     accent: Color(0xFF67E8F9),
   );
 
-  static const values = <CaptureTemplate>[clean, memory, story, night];
+  static const social = CaptureTemplate(
+    id: 'social',
+    name: 'Social',
+    headline: 'SHARE THE MOMENT',
+    caption: 'MADE WITH CAMSTORY',
+    accent: Color(0xFFFFB4D2),
+  );
+
+  static const travel = CaptureTemplate(
+    id: 'travel',
+    name: 'Travel',
+    headline: 'ON THE ROAD',
+    caption: 'COLLECT THE JOURNEY',
+    accent: Color(0xFF9FE7D5),
+  );
+
+  static const minimal = CaptureTemplate(
+    id: 'minimal',
+    name: 'Minimal',
+    headline: 'MOMENTS',
+    caption: '',
+    accent: Color(0xFFE5E7EB),
+  );
+
+  static const values = <CaptureTemplate>[
+    clean, memory, story, night, social, travel, minimal,
+  ];
 }
