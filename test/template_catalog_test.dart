@@ -6,6 +6,11 @@ void main() {
     expect(TemplateCatalog.values, hasLength(10));
   });
 
+  test('saved template identifiers resolve safely', () {
+    expect(TemplateCatalog.byId('birthday').id, 'birthday');
+    expect(TemplateCatalog.byId('missing').id, 'clean');
+  });
+
   test('template identifiers are unique', () {
     final ids = TemplateCatalog.values.map((template) => template.id).toList();
     expect(ids.toSet().length, ids.length);
