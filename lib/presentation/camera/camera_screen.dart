@@ -50,7 +50,8 @@ class _CameraScreenState extends State<CameraScreen>
   EffectPreset _activeEffect = EffectCatalog.neutral;
   CaptureTemplate _activeTemplate = TemplateCatalog.clean;
   String? _errorMessage;
-  double _aspectRatio = 9 / 16;
+  double _aspectRatio = 3 / 4;
+  bool _hasManualAspectRatio = false;
   double _minZoom = 1.0;
   double _maxZoom = 1.0;
   double _currentZoom = 1.0;
@@ -244,6 +245,15 @@ class _CameraScreenState extends State<CameraScreen>
             : ImageFormatGroup.yuv420,
       );
       await candidate.initialize();
+      final previewSize = candidate.value.previewSize;
+      final cameraOrientation = candidate.value.deviceOrientation;
+      final isPortraitCamera = cameraOrientation == DeviceOrientation.portraitUp ||
+          cameraOrientation == DeviceOrientation.portraitDown;
+      final nativePreviewRatio = previewSize == null
+          ? null
+          : isPortraitCamera
+              ? previewSize.height / previewSize.width
+              : previewSize.width / previewSize.height;
       var minZoom = 1.0;
       var maxZoom = 1.0;
       try {
@@ -274,6 +284,10 @@ class _CameraScreenState extends State<CameraScreen>
         _minZoom = minZoom;
         _maxZoom = maxZoom;
         _currentZoom = initialZoom;
+        if (!_hasManualAspectRatio && nativePreviewRatio != null &&
+            nativePreviewRatio.isFinite && nativePreviewRatio > 0) {
+          _aspectRatio = nativePreviewRatio;
+        }
         _isInitializing = false;
       });
       if (previous != null && previous != candidate) {
@@ -1001,8 +1015,16 @@ class _CameraScreenState extends State<CameraScreen>
           _choiceRow('الأبعاد', const [
             ('9:16', '9:16'), ('16:9', '16:9'), ('4:3', '4:3'), ('1:1', '1:1'), ('3:2', '3:2'),
           ], _ratioLabel, (value) {
-            setState(() => _aspectRatio = switch (value) {
-              '16:9' => 16 / 9, '4:3' => 4 / 3, '1:1' => 1.0, '3:2' => 3 / 2, _ => 9 / 16,
+            final portrait = MediaQuery.of(context).orientation == Orientation.portrait;
+            setState(() {
+              _hasManualAspectRatio = true;
+              _aspectRatio = switch (value) {
+                '16:9' => portrait ? 9 / 16 : 16 / 9,
+                '4:3' => portrait ? 3 / 4 : 4 / 3,
+                '1:1' => 1.0,
+                '3:2' => portrait ? 2 / 3 : 3 / 2,
+                _ => portrait ? 9 / 16 : 16 / 9,
+              };
             });
           }),
           _buildZoomControls(),
@@ -1074,10 +1096,15 @@ class _CameraScreenState extends State<CameraScreen>
     ]);
   }
 
-  String get _ratioLabel => _aspectRatio == 9 / 16 ? '9:16'
-      : _aspectRatio == 16 / 9 ? '16:9'
-      : _aspectRatio == 4 / 3 ? '4:3'
-      : _aspectRatio == 1 ? '1:1' : '3:2';
+  String get _ratioLabel {
+    bool near(double value) => (_aspectRatio - value).abs() < 0.015;
+    if (near(9 / 16)) return '9:16';
+    if (near(16 / 9)) return '16:9';
+    if (near(3 / 4) || near(4 / 3)) return '4:3';
+    if (near(1.0)) return '1:1';
+    if (near(2 / 3) || near(3 / 2)) return '3:2';
+    return '4:3';
+  }
 
   Widget _choiceRow(String label, List<(String, String)> values, String selected, ValueChanged<String> onSelected) {
     return Row(children: [
