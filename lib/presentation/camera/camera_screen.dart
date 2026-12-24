@@ -23,6 +23,7 @@ import '../../core/audio/audio_effect_catalog.dart';
 import '../../core/ar/face_filter_preset.dart';
 import '../../core/ar/skin_tone_preset.dart';
 import '../../services/face_filter_service.dart';
+import '../../services/face_smoother.dart';
 import '../effects/face_filter_overlay.dart';
 import '../templates/template_overlay.dart';
 import '../settings/settings_screen.dart';
@@ -70,6 +71,8 @@ class _CameraScreenState extends State<CameraScreen>
   SkinTonePreset _activeSkinTone = SkinToneCatalog.natural;
   double _skinToneIntensity = 0.55;
   FaceFilterService? _faceFilterService;
+  final FaceSmoother _faceSmoother = FaceSmoother();
+  final Stopwatch _faceClock = Stopwatch()..start();
   List<mp.Face> _detectedFaces = const [];
   Size? _faceImageSize;
   ui.Image? _skinMaskImage;
@@ -338,6 +341,7 @@ class _CameraScreenState extends State<CameraScreen>
     _faceFilterService = null;
     if (old != null) await old.dispose();
     if (oldFaceService != null) await oldFaceService.close();
+    _faceSmoother.reset();
     if (mounted) await _initializeCamera();
   }
 
@@ -455,7 +459,10 @@ class _CameraScreenState extends State<CameraScreen>
         final previousMask = _skinMaskImage;
         final nextMask = frame.skinMask ?? previousMask;
         setState(() {
-          _detectedFaces = frame.faces;
+          _detectedFaces = _faceSmoother.apply(
+            frame.faces,
+            _faceClock.elapsedMicroseconds / 1000000.0,
+          );
           _faceImageSize = frame.imageSize;
           _skinMaskImage = nextMask;
         });
@@ -485,6 +492,7 @@ class _CameraScreenState extends State<CameraScreen>
       _skinMaskImage = null;
     });
     previousMask?.dispose();
+    _faceSmoother.reset();
   }
 
   Widget _buildFaceFilterPicker() {
