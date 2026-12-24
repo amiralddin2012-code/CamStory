@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:camstory/core/templates/capture_template.dart';
 
 void main() {
+  test('catalog contains seven curated templates', () {
+    expect(TemplateCatalog.values, hasLength(7));
+  });
+
   test('template identifiers are unique', () {
     final ids = TemplateCatalog.values.map((template) => template.id).toList();
     expect(ids.toSet().length, ids.length);
