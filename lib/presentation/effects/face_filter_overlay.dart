@@ -2,27 +2,35 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../../core/ar/face_filter_preset.dart';
+import '../../core/ar/skin_tone_preset.dart';
 
-/// Draws lightweight, face-anchored AR stickers over the camera preview.
-/// The detector runs on-device; no camera frames are uploaded.
+/// Renders face-anchored AR stickers and a soft skin-tone grade in preview.
+/// Skin grading uses a face-shaped mask with eye/mouth cut-outs; it is a
+/// lightweight preview effect, not pixel-accurate semantic skin segmentation.
 class FaceFilterOverlay extends StatelessWidget {
   const FaceFilterOverlay({
     super.key,
     required this.faces,
     required this.sourceSize,
     required this.preset,
+    required this.skinTone,
+    required this.skinIntensity,
     required this.mirror,
   });
 
   final List<Face> faces;
   final Size sourceSize;
   final FaceFilterPreset preset;
+  final SkinTonePreset skinTone;
+  final double skinIntensity;
   final bool mirror;
 
   @override
   Widget build(BuildContext context) {
-    if (faces.isEmpty || preset.id == 'off' ||
-        sourceSize.width <= 0 || sourceSize.height <= 0) {
+    if (faces.isEmpty ||
+        (preset.id == 'off' && skinTone.id == 'off') ||
+        sourceSize.width <= 0 ||
+        sourceSize.height <= 0) {
       return const SizedBox.expand();
     }
     return IgnorePointer(
@@ -31,6 +39,8 @@ class FaceFilterOverlay extends StatelessWidget {
           faces: faces,
           sourceSize: sourceSize,
           preset: preset,
+          skinTone: skinTone,
+          skinIntensity: skinIntensity.clamp(0.0, 1.0).toDouble(),
           mirror: mirror,
         ),
         child: const SizedBox.expand(),
@@ -44,12 +54,16 @@ class _FaceStickerPainter extends CustomPainter {
     required this.faces,
     required this.sourceSize,
     required this.preset,
+    required this.skinTone,
+    required this.skinIntensity,
     required this.mirror,
   });
 
   final List<Face> faces;
   final Size sourceSize;
   final FaceFilterPreset preset;
+  final SkinTonePreset skinTone;
+  final double skinIntensity;
   final bool mirror;
 
   @override
@@ -69,6 +83,11 @@ class _FaceStickerPainter extends CustomPainter {
 
     for (final face in faces) {
       final rect = face.boundingBox;
+      if (skinTone.id != 'off' && skinIntensity > 0) {
+        _drawSkinTone(canvas, face, rect);
+      }
+      if (preset.id == 'off') continue;
+
       final centerX = rect.center.dx;
       final top = rect.top;
       final width = rect.width;
@@ -119,6 +138,60 @@ class _FaceStickerPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _drawSkinTone(Canvas canvas, Face face, Rect faceRect) {
+    final mask = Path()..fillType = PathFillType.evenOdd;
+    final skinOval = Rect.fromLTRB(
+      faceRect.left + faceRect.width * 0.09,
+      faceRect.top + faceRect.height * 0.07,
+      faceRect.right - faceRect.width * 0.09,
+      faceRect.bottom - faceRect.height * 0.025,
+    );
+    mask.addOval(skinOval);
+
+    // Keep eyes and mouth clear so the tint does not flatten facial details.
+    final leftEye = face.landmarks[FaceLandmarkType.leftEye]?.position;
+    final rightEye = face.landmarks[FaceLandmarkType.rightEye]?.position;
+    final mouth = face.landmarks[FaceLandmarkType.mouthBottom]?.position;
+    if (leftEye != null) {
+      mask.addOval(Rect.fromCenter(
+        center: Offset(leftEye.x.toDouble(), leftEye.y.toDouble()),
+        width: faceRect.width * 0.19,
+        height: faceRect.height * 0.105,
+      ));
+    }
+    if (rightEye != null) {
+      mask.addOval(Rect.fromCenter(
+        center: Offset(rightEye.x.toDouble(), rightEye.y.toDouble()),
+        width: faceRect.width * 0.19,
+        height: faceRect.height * 0.105,
+      ));
+    }
+    if (mouth != null) {
+      mask.addOval(Rect.fromCenter(
+        center: Offset(mouth.x.toDouble(), mouth.y.toDouble()),
+        width: faceRect.width * 0.28,
+        height: faceRect.height * 0.12,
+      ));
+    }
+
+    final strength = (0.10 + skinIntensity * 0.34).clamp(0.0, 0.46);
+    final base = skinTone.color;
+    final paint = Paint()
+      ..style = PaintingStyle.fill
+      ..blendMode = BlendMode.softLight
+      ..shader = RadialGradient(
+        center: const Alignment(0, -0.15),
+        radius: 0.78,
+        colors: [
+          base.withOpacity(strength),
+          base.withOpacity(strength * 0.78),
+          base.withOpacity(strength * 0.24),
+        ],
+        stops: const [0.0, 0.68, 1.0],
+      ).createShader(skinOval);
+    canvas.drawPath(mask, paint);
+  }
+
   void _emoji(Canvas canvas, String value, Offset center, double fontSize) {
     final painter = TextPainter(
       text: TextSpan(text: value, style: TextStyle(fontSize: fontSize)),
@@ -157,6 +230,8 @@ class _FaceStickerPainter extends CustomPainter {
   bool shouldRepaint(covariant _FaceStickerPainter oldDelegate) =>
       oldDelegate.faces != faces ||
       oldDelegate.preset.id != preset.id ||
+      oldDelegate.skinTone.id != skinTone.id ||
+      oldDelegate.skinIntensity != skinIntensity ||
       oldDelegate.sourceSize != sourceSize ||
       oldDelegate.mirror != mirror;
 }
