@@ -12,6 +12,8 @@ import '../../services/media_service.dart';
 import '../gallery/gallery_screen.dart';
 import '../../core/effects/effect_preset.dart';
 import '../effects/effect_filter.dart';
+import '../../core/templates/capture_template.dart';
+import '../templates/template_overlay.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -34,6 +36,7 @@ class _CameraScreenState extends State<CameraScreen>
   Duration _recordingDuration = Duration.zero;
   ResolutionPreset _resolution = ResolutionPreset.high;
   EffectPreset _activeEffect = EffectCatalog.neutral;
+  CaptureTemplate _activeTemplate = TemplateCatalog.clean;
   String? _errorMessage;
 
   @override
@@ -354,9 +357,12 @@ class _CameraScreenState extends State<CameraScreen>
         Center(
           child: AspectRatio(
             aspectRatio: controller.value.aspectRatio,
-            child: EffectFilter(
-              preset: _activeEffect,
-              child: CameraPreview(controller),
+            child: TemplateOverlay(
+              template: _activeTemplate,
+              child: EffectFilter(
+                preset: _activeEffect,
+                child: CameraPreview(controller),
+              ),
             ),
           ),
         ),
@@ -402,6 +408,30 @@ class _CameraScreenState extends State<CameraScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!_isRecording)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: SizedBox(
+                    height: 34,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: TemplateCatalog.values.map((template) {
+                        final selected = _activeTemplate.id == template.id;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text(template.name),
+                            selected: selected,
+                            onSelected: (_) =>
+                                setState(() => _activeTemplate = template),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
               if (!_isRecording)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
