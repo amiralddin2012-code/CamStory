@@ -119,6 +119,8 @@ import io.flutter.embedding.android.FlutterActivity
 class MainActivity : FlutterActivity()
 KOTLIN
   find android/app/src/main/kotlin -name MainActivity.kt ! -path '*/app/camstory/camera/MainActivity.kt' -delete
+  cp native/android/MainActivity.kt android/app/src/main/kotlin/app/camstory/camera/MainActivity.kt
+  cp native/android/AudioVideoProcessor.kt android/app/src/main/kotlin/app/camstory/camera/AudioVideoProcessor.kt
 fi
 
 # Camera and microphone permissions; both hardware features remain optional.
