@@ -66,6 +66,31 @@ void main() {
     expect((pixel.g - pixel.b).abs(), lessThan(18));
   });
 
+  test('zero effect intensity exports the original color look', () {
+    final source = img.Image(width: 32, height: 32);
+    img.fill(source, color: img.ColorRgb8(180, 90, 35));
+
+    final neutral = StillImageRenderer.renderJpeg(
+      sourceBytes: img.encodePng(source),
+      effect: EffectCatalog.neutral,
+      template: TemplateCatalog.clean,
+      quality: 100,
+    );
+    final disabledLook = StillImageRenderer.renderJpeg(
+      sourceBytes: img.encodePng(source),
+      effect: EffectCatalog.vivid,
+      template: TemplateCatalog.clean,
+      quality: 100,
+      intensity: 0,
+    );
+
+    final a = img.decodeImage(neutral)!.getPixel(16, 16);
+    final b = img.decodeImage(disabledLook)!.getPixel(16, 16);
+    expect((a.r - b.r).abs(), lessThanOrEqualTo(1));
+    expect((a.g - b.g).abs(), lessThanOrEqualTo(1));
+    expect((a.b - b.b).abs(), lessThanOrEqualTo(1));
+  });
+
   test('does not crash when a template is applied to a tiny image', () {
     final source = img.Image(width: 12, height: 10);
     img.fill(source, color: img.ColorRgb8(30, 40, 50));
