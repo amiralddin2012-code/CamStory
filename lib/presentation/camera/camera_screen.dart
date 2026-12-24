@@ -8,6 +8,8 @@ import 'widgets/countdown_overlay.dart';
 import 'widgets/fps_counter.dart';
 import 'widgets/recording_indicator.dart';
 import 'widgets/resolution_selector.dart';
+import '../../services/media_service.dart';
+import '../gallery/gallery_screen.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -78,7 +80,8 @@ class _CameraScreenState extends State<CameraScreen>
     if (oldController == null) return;
     try {
       if (oldController.value.isRecordingVideo) {
-        await oldController.stopVideoRecording();
+        final capture = await oldController.stopVideoRecording();
+        await MediaService.importCapture(capture.path, isVideo: true);
       }
     } catch (_) {
       // The camera may already have stopped while the app entered background.
@@ -206,7 +209,8 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _isCapturing = true);
     try {
       final file = await controller.takePicture();
-      _showSnack('Photo captured: ${file.name}');
+      await MediaService.importCapture(file.path, isVideo: false);
+      _showSnack('Photo saved to CamStory Library');
     } catch (error) {
       _showSnack('Photo capture failed: $error');
     } finally {
@@ -258,6 +262,7 @@ class _CameraScreenState extends State<CameraScreen>
     _recordingTimer = null;
     try {
       final file = await controller.stopVideoRecording();
+      await MediaService.importCapture(file.path, isVideo: true);
       if (!mounted) return;
       setState(() {
         _isRecording = false;
@@ -350,6 +355,21 @@ class _CameraScreenState extends State<CameraScreen>
           ),
         ),
         const Positioned(top: 8, left: 8, child: FpsCounter()),
+        Positioned(
+          top: 4,
+          left: 44,
+          child: IconButton(
+            tooltip: 'Open CamStory Library',
+            onPressed: _isRecording
+                ? null
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const GalleryScreen(),
+                      ),
+                    ),
+            icon: const Icon(Icons.photo_library_outlined, color: Colors.white),
+          ),
+        ),
         if (_countdownValue > 0)
           CountdownOverlay(value: _countdownValue),
         if (_isRecording)
