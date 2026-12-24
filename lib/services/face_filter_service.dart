@@ -258,21 +258,3 @@ Uint8List _buildFaceSkinMaskPixels(Map<String, Object> input) {
   }
   return rgba;
 }
-
-  Future<void> close() async {
-    if (_closed) return;
-    _closed = true;
-    // Do not tear down the native inference isolate while its current frame
-    // is still being processed.
-    while (_processing) {
-      await Future<void>.delayed(const Duration(milliseconds: 12));
-    }
-    final detectorFuture = _detectorFuture;
-    _detectorFuture = null;
-    _detectorHasSegmentation = null;
-    if (detectorFuture != null) {
-      final detector = await detectorFuture;
-      await detector.dispose();
-    }
-  }
-}
