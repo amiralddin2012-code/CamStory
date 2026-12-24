@@ -4,9 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
-import 'package:flutter/services.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
-import 'package:image/image.dart' as img;
+import 'package:flutter_litert/flutter_litert.dart'
+    show detectionSize, prepareCameraFrameFromImage, rotationForFrame;
 
 class FaceDetectionFrame {
   const FaceDetectionFrame({
@@ -15,31 +14,34 @@ class FaceDetectionFrame {
     this.skinMask,
   });
 
-  final List<Face> faces;
-  /// Dimensions after applying the sensor rotation supplied to ML Kit.
+  final List<mp.Face> faces;
+  /// Coordinate space returned by MediaPipe after rotation and maxDim scaling.
   final Size imageSize;
-  /// Per-pixel face-skin probability mask, aligned to [imageSize].
+  /// Semantic face-skin probability mask in the same upright image space.
   final ui.Image? skinMask;
 }
 
-/// On-device face tracking plus MediaPipe's six-class semantic segmentation.
-/// The face-skin class is used instead of geometric face/oval masks.
+/// Live face mesh + six-class semantic segmentation, fully on-device.
+/// Uses the camera-frame APIs so YUV plane layout and rotation are handled by
+/// the inference package instead of a fragile hand-built ML Kit byte buffer.
 class FaceFilterService {
-  FaceFilterService()
-      : _detector = FaceDetector(
-          options: FaceDetectorOptions(
-            performanceMode: FaceDetectorMode.fast,
-            enableLandmarks: true,
-            enableClassification: false,
-            enableTracking: true,
-            minFaceSize: 0.15,
-          ),
-        );
-
-  final FaceDetector _detector;
-  Future<mp.FaceDetector>? _segmenterFuture;
+  Future<mp.FaceDetector>? _detectorFuture;
   bool _processing = false;
   bool _closed = false;
+
+  Future<mp.FaceDetector> _detectorFor(CameraDescription camera) {
+    return _detectorFuture ??= mp.FaceDetector.create(
+      model: camera.lensDirection == CameraLensDirection.front
+          ? mp.FaceDetectionModel.frontCamera
+          : mp.FaceDetectionModel.backCamera,
+      enableTracking: true,
+      minFacePresenceConfidence: 0.0,
+      withSegmentation: true,
+      segmentationConfig: mp.SegmentationConfig(
+        model: mp.SegmentationModel.multiclass,
+      ),
+    );
+  }
 
   Future<FaceDetectionFrame?> process(
     CameraImage image,
@@ -50,63 +52,51 @@ class FaceFilterService {
     if (_closed || _processing || image.planes.isEmpty) return null;
     _processing = true;
     try {
-      const orientations = <DeviceOrientation, int>{
-        DeviceOrientation.portraitUp: 0,
-        DeviceOrientation.landscapeLeft: 90,
-        DeviceOrientation.portraitDown: 180,
-        DeviceOrientation.landscapeRight: 270,
-      };
-      final compensation = orientations[deviceOrientation];
-      if (compensation == null) return null;
-      final rotationDegrees = camera.lensDirection == CameraLensDirection.front
-          ? (camera.sensorOrientation + compensation) % 360
-          : (camera.sensorOrientation - compensation + 360) % 360;
-      final rotation = InputImageRotationValue.fromRawValue(rotationDegrees);
-      if (rotation == null) return null;
-      final format = InputImageFormatValue.fromRawValue(image.format.raw);
-      if (format == null || image.planes.length != 1) return null;
-
-      final plane = image.planes.first;
-      final input = InputImage.fromBytes(
-        bytes: plane.bytes,
-        metadata: InputImageMetadata(
-          size: Size(image.width.toDouble(), image.height.toDouble()),
-          rotation: rotation,
-          format: format,
-          bytesPerRow: plane.bytesPerRow,
-        ),
+      final rotation = rotationForFrame(
+        width: image.width,
+        height: image.height,
+        sensorOrientation: camera.sensorOrientation,
+        isFrontCamera: camera.lensDirection == CameraLensDirection.front,
+        deviceOrientation: deviceOrientation,
       );
-      final faces = await _detector.processImage(input);
-      final quarterTurn = rotation == InputImageRotation.rotation90deg ||
-          rotation == InputImageRotation.rotation270deg;
-      final imageSize = quarterTurn
-          ? Size(image.height.toDouble(), image.width.toDouble())
-          : Size(image.width.toDouble(), image.height.toDouble());
+      const maxDimension = 640;
+      final imageSize = detectionSize(
+        width: image.width,
+        height: image.height,
+        rotation: rotation,
+        maxDim: maxDimension,
+      );
+      final detector = await _detectorFor(camera);
 
+      List<mp.Face> faces;
       ui.Image? skinMask;
       if (includeSkinMask) {
-        try {
-          final jpeg = _cameraFrameToJpeg(image, rotationDegrees);
-          if (jpeg != null) {
-            final segmenter = await (_segmenterFuture ??=
-                mp.FaceDetector.create(
-              withSegmentation: true,
-              segmentationConfig: mp.SegmentationConfig(
-                model: mp.SegmentationModel.multiclass,
-              ),
-            ));
-            final result = await segmenter.getSegmentationMask(jpeg);
-            if (result is mp.MulticlassSegmentationMask) {
-              skinMask = await _makeAlphaMask(
-                result.faceSkinMask,
-                result.width,
-                result.height,
-              );
-            }
-          }
-        } catch (_) {
-          // Segmentation may skip a transient frame; face tracking continues.
+        final preparedFrame = prepareCameraFrameFromImage(
+          image,
+          rotation: rotation,
+        );
+        if (preparedFrame == null) return null;
+        final result = await detector.detectFacesWithSegmentationFromCameraFrame(
+          preparedFrame,
+          mode: mp.FaceDetectionMode.full,
+          maxDim: maxDimension,
+        );
+        faces = result.faces;
+        final mask = result.segmentationMask;
+        if (mask is mp.MulticlassSegmentationMask) {
+          skinMask = await _makeAlphaMask(
+            mask.faceSkinMask,
+            mask.width,
+            mask.height,
+          );
         }
+      } else {
+        faces = await detector.detectFacesFromCameraImage(
+          image,
+          rotation: rotation,
+          mode: mp.FaceDetectionMode.full,
+          maxDim: maxDimension,
+        );
       }
 
       return FaceDetectionFrame(
@@ -114,55 +104,18 @@ class FaceFilterService {
         imageSize: imageSize,
         skinMask: skinMask,
       );
-    } catch (_) {
-      // A malformed or temporarily unavailable camera frame must not interrupt capture.
+    } catch (error, stack) {
+      // A transient frame failure must not stop camera capture. Keep a useful
+      // diagnostic in debug builds so unsupported device formats are visible.
+      assert(() {
+        // ignore: avoid_print
+        print('CamStory face pipeline frame skipped: $error\n$stack');
+        return true;
+      }());
       return null;
     } finally {
       _processing = false;
     }
-  }
-
-  Uint8List? _cameraFrameToJpeg(CameraImage frame, int rotationDegrees) {
-    final plane = frame.planes.first;
-    final bytes = plane.bytes;
-    final rowStride = plane.bytesPerRow;
-    final isBgra = frame.format.group == ImageFormatGroup.bgra8888;
-    final outWidth = frame.width > 480 ? 480 : frame.width;
-    final outHeight = (frame.height * outWidth / frame.width).round();
-    final rgb = img.Image(width: outWidth, height: outHeight);
-
-    for (var y = 0; y < outHeight; y++) {
-      final sy = (y * frame.height / outHeight).floor();
-      for (var x = 0; x < outWidth; x++) {
-        final sx = (x * frame.width / outWidth).floor();
-        int red, green, blue;
-        if (isBgra) {
-          final offset = sy * rowStride + sx * 4;
-          if (offset + 2 >= bytes.length) return null;
-          blue = bytes[offset];
-          green = bytes[offset + 1];
-          red = bytes[offset + 2];
-        } else {
-          final yIndex = sy * rowStride + sx;
-          final uvIndex = rowStride * frame.height +
-              (sy >> 1) * rowStride + (sx & ~1);
-          if (yIndex >= bytes.length || uvIndex + 1 >= bytes.length) return null;
-          final luminance = bytes[yIndex] - 16;
-          final v = bytes[uvIndex] - 128;
-          final u = bytes[uvIndex + 1] - 128;
-          final yy = luminance < 0 ? 0 : luminance;
-          red = ((298 * yy + 409 * v + 128) >> 8).clamp(0, 255);
-          green = ((298 * yy - 100 * u - 208 * v + 128) >> 8).clamp(0, 255);
-          blue = ((298 * yy + 516 * u + 128) >> 8).clamp(0, 255);
-        }
-        rgb.setPixelRgb(x, y, red, green, blue);
-      }
-    }
-
-    final oriented = rotationDegrees == 0
-        ? rgb
-        : img.copyRotate(rgb, angle: rotationDegrees);
-    return Uint8List.fromList(img.encodeJpg(oriented, quality: 78));
   }
 
   Future<ui.Image> _makeAlphaMask(
@@ -170,18 +123,21 @@ class FaceFilterService {
     int width,
     int height,
   ) {
-    final rgba = Uint8List(width * height * 4);
     final count = width * height;
-    if (probabilities.length < count) {
+    if (width <= 0 || height <= 0 || probabilities.length < count) {
       throw StateError('Invalid face-skin segmentation mask dimensions.');
     }
+    final rgba = Uint8List(count * 4);
     for (var i = 0; i < count; i++) {
-      final alpha = (probabilities[i].clamp(0.0, 1.0) * 255).round();
+      final probability = probabilities[i].clamp(0.0, 1.0);
+      // A soft threshold suppresses weak background bleed while preserving
+      // antialiased skin boundaries from the model's probability output.
+      final alpha = ((probability - 0.08) / 0.84).clamp(0.0, 1.0);
       final offset = i * 4;
       rgba[offset] = 255;
       rgba[offset + 1] = 255;
       rgba[offset + 2] = 255;
-      rgba[offset + 3] = alpha;
+      rgba[offset + 3] = (alpha * 255).round();
     }
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(
@@ -197,11 +153,11 @@ class FaceFilterService {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _detector.close();
-    final segmenterFuture = _segmenterFuture;
-    if (segmenterFuture != null) {
-      final segmenter = await segmenterFuture;
-      await segmenter.dispose();
+    final detectorFuture = _detectorFuture;
+    _detectorFuture = null;
+    if (detectorFuture != null) {
+      final detector = await detectorFuture;
+      await detector.dispose();
     }
   }
 }
