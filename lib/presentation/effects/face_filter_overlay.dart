@@ -6,9 +6,9 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../../core/ar/face_filter_preset.dart';
 import '../../core/ar/skin_tone_preset.dart';
 
-/// Renders face-anchored AR stickers and a soft skin-tone grade in preview.
-/// Skin grading uses a face-shaped mask with eye/mouth cut-outs; it is a
-/// lightweight preview effect, not pixel-accurate semantic skin segmentation.
+/// Renders face-anchored AR stickers and a semantic per-pixel face-skin mask.
+/// The mask is produced by MediaPipe's multiclass model; only its face-skin
+/// probability channel is tinted, leaving hair, eyes, clothes and background out.
 class FaceFilterOverlay extends StatelessWidget {
   const FaceFilterOverlay({
     super.key,
