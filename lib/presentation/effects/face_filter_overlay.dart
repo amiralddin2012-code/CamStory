@@ -183,13 +183,14 @@ class _FaceStickerPainter extends CustomPainter {
               ..style = PaintingStyle.fill,
           );
           final irisBounds = irisPath.getBounds();
+          final irisCenter = Offset(eye.irisCenter.x, eye.irisCenter.y);
           canvas.drawCircle(
-            eye.irisCenter,
+            irisCenter,
             (irisBounds.width * 0.13).clamp(1.0, 4.0),
             Paint()..color = const Color(0xFF11131A),
           );
           canvas.drawCircle(
-            eye.irisCenter - Offset(irisBounds.width * 0.12, irisBounds.height * 0.12),
+            irisCenter - Offset(irisBounds.width * 0.12, irisBounds.height * 0.12),
             (irisBounds.width * 0.055).clamp(0.7, 2.0),
             Paint()..color = Colors.white.withValues(alpha: 0.9),
           );
