@@ -32,6 +32,8 @@ jobs:
           cache: true
       - name: Generate Android and iOS platform scaffolding
         run: flutter create --org app.camstory --project-name camstory --platforms=android,ios .
+      - name: Validate setup script syntax
+        run: bash -n setup_camstory.sh
       - name: Apply Android ARM64 and API configuration
         run: bash setup_camstory.sh
       - name: Resolve packages
