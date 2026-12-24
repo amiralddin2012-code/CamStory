@@ -28,17 +28,42 @@ class FaceFilterService {
   bool _closed = false;
 
   Future<mp.FaceDetector> _detectorFor(CameraDescription camera) {
-    return _detectorFuture ??= mp.FaceDetector.create(
-      model: camera.lensDirection == CameraLensDirection.front
-          ? mp.FaceDetectionModel.frontCamera
-          : mp.FaceDetectionModel.backCamera,
-      enableTracking: true,
-      minFacePresenceConfidence: 0.0,
-      withSegmentation: true,
-      segmentationConfig: mp.SegmentationConfig(
-        model: mp.SegmentationModel.multiclass,
-      ),
+    return _detectorFuture ??= _createDetector(camera);
+  }
+
+  Future<mp.FaceDetector> _createDetector(CameraDescription camera) async {
+    final model = camera.lensDirection == CameraLensDirection.front
+        ? mp.FaceDetectionModel.frontCamera
+        : mp.FaceDetectionModel.backCamera;
+    final segmentation = mp.SegmentationConfig(
+      model: mp.SegmentationModel.multiclass,
     );
+    try {
+      // Prefer LiteRT CompiledModel for GPU/NPU acceleration on supported
+      // phones; the runtime keeps CPU as its fallback accelerator.
+      return await mp.FaceDetector.create(
+        model: model,
+        enableTracking: true,
+        minFacePresenceConfidence: 0.0,
+        withSegmentation: true,
+        segmentationConfig: segmentation,
+        useCompiledModel: true,
+      );
+    } catch (error) {
+      assert(() {
+        // ignore: avoid_print
+        print('CamStory LiteRT accelerator unavailable; using XNNPACK: $error');
+        return true;
+      }());
+      return mp.FaceDetector.create(
+        model: model,
+        enableTracking: true,
+        minFacePresenceConfidence: 0.0,
+        withSegmentation: true,
+        segmentationConfig: segmentation,
+        useCompiledModel: false,
+      );
+    }
   }
 
   Future<FaceDetectionFrame?> process(
