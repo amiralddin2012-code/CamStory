@@ -150,7 +150,7 @@ fi
 
 # The LiteRT multiclass segmentation plugin requires iOS 15+.
 if [[ -f ios/Podfile ]]; then
-  sed -i -E "s/platform :ios, '[0-9.]+/platform :ios, '15.0/" ios/Podfile
+  sed -i -E "s/platform :ios, '[0-9.]+/platform :ios, '15.5/" ios/Podfile
 fi
 
 # iOS camera/microphone purpose strings and ARM64 deployment target.
@@ -162,7 +162,7 @@ p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
 s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;", s)
 if "ARCHS = arm64;" not in s:
-    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.0;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;\n\t\t\t\tARCHS = arm64;")
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.5;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;\n\t\t\t\tARCHS = arm64;")
 p.write_text(s)
 PY
 fi
