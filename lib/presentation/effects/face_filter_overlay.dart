@@ -151,7 +151,6 @@ class _FaceStickerPainter extends CustomPainter {
     // Keep eyes and mouth clear so the tint does not flatten facial details.
     final leftEye = face.landmarks[FaceLandmarkType.leftEye]?.position;
     final rightEye = face.landmarks[FaceLandmarkType.rightEye]?.position;
-    final mouth = face.landmarks[FaceLandmarkType.mouthBottom]?.position;
     if (leftEye != null) {
       mask.addOval(Rect.fromCenter(
         center: Offset(leftEye.x.toDouble(), leftEye.y.toDouble()),
@@ -164,13 +163,6 @@ class _FaceStickerPainter extends CustomPainter {
         center: Offset(rightEye.x.toDouble(), rightEye.y.toDouble()),
         width: faceRect.width * 0.19,
         height: faceRect.height * 0.105,
-      ));
-    }
-    if (mouth != null) {
-      mask.addOval(Rect.fromCenter(
-        center: Offset(mouth.x.toDouble(), mouth.y.toDouble()),
-        width: faceRect.width * 0.28,
-        height: faceRect.height * 0.12,
       ));
     }
 
