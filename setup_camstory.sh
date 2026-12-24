@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="${1:-.}"
-if [[ "$PROJECT_DIR" != "." ]]; then
-  echo "Run this script from the CamStory repository root; custom target copying is not supported." >&2
-  exit 2
-fi
+# Run from the repository root; the script intentionally operates on the
+# current checkout and never copies files into an arbitrary destination.
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$ROOT"
 
 command -v flutter >/dev/null 2>&1 || {
   echo "Flutter 3.24+ is required and must be available in PATH." >&2
+  exit 1
+}
+command -v python3 >/dev/null 2>&1 || {
+  echo "Python 3 is required to configure native project files." >&2
   exit 1
 }
 
@@ -18,7 +21,7 @@ if [[ ! -d android || ! -d ios ]]; then
     --platforms=android,ios --description "Professional story camera" .
 fi
 
-# Keep the requested Android application ID and MainActivity package consistent.
+# Android package identity, minimum/target SDK and ARM64-only output.
 if [[ -f android/app/build.gradle.kts ]]; then
   python3 - <<'PY'
 from pathlib import Path
@@ -27,6 +30,10 @@ p = Path("android/app/build.gradle.kts")
 s = p.read_text()
 s = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
 s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
+s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 28', s)
+s = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 35', s)
+if "abiFilters" not in s:
+    s = s.replace("versionName = flutter.versionName", 'versionName = flutter.versionName\n        ndk { abiFilters += listOf("arm64-v8a") }')
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -37,10 +44,15 @@ p = Path("android/app/build.gradle")
 s = p.read_text()
 s = re.sub(r"namespace\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
 s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
+s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 28", s)
+s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", s)
+if "abiFilters" not in s:
+    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }")
 p.write_text(s)
 PY
 fi
 
+# Keep MainActivity package aligned with the application ID.
 if [[ -d android/app/src/main/kotlin ]]; then
   mkdir -p android/app/src/main/kotlin/app/camstory/camera
   cat > android/app/src/main/kotlin/app/camstory/camera/MainActivity.kt <<'KOTLIN'
@@ -53,62 +65,39 @@ KOTLIN
   find android/app/src/main/kotlin -name MainActivity.kt ! -path '*/app/camstory/camera/MainActivity.kt' -delete
 fi
 
-# Flutter templates differ by version (Groovy vs Kotlin DSL).
-if [[ -f android/app/build.gradle.kts ]]; then
-  python3 - <<'PY'
-from pathlib import Path
-p = Path("android/app/build.gradle.kts")
-s = p.read_text()
-s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 28")
-s = s.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 35")
-if "abiFilters" not in s:
-    s = s.replace("versionName = flutter.versionName", "versionName = flutter.versionName\n        ndk { abiFilters += listOf(\"arm64-v8a\") }")
-p.write_text(s)
-PY
-elif [[ -f android/app/build.gradle ]]; then
-  python3 - <<'PY'
-from pathlib import Path
-p = Path("android/app/build.gradle")
-s = p.read_text()
-s = s.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 28")
-s = s.replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 35")
-if "abiFilters" not in s:
-    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }")
-p.write_text(s)
-PY
-fi
-
-mkdir -p android/app/src/main
+# Camera and microphone permissions; both hardware features remain optional.
 if [[ -f android/app/src/main/AndroidManifest.xml ]]; then
   python3 - <<'PY'
 from pathlib import Path
 p = Path("android/app/src/main/AndroidManifest.xml")
 s = p.read_text()
-permissions = [
-'    <uses-permission android:name="android.permission.CAMERA" />',
-'    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
-]
-for item in permissions:
-    if item not in s:
-        s = s.replace("<manifest ", "<manifest ", 1)
-        pos = s.find(">") + 1
-        s = s[:pos] + "\n" + item + s[pos:]
+for permission in (
+    '    <uses-permission android:name="android.permission.CAMERA" />',
+    '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+):
+    if permission not in s:
+        s = s.replace("<application", permission + "\n    <application", 1)
+for feature in (
+    '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
+    '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
+):
+    if feature not in s:
+        marker = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+        s = s.replace(marker, marker + "\n" + feature, 1)
 p.write_text(s)
 PY
 fi
 
-# iOS deployment target and privacy descriptions; keep device architecture ARM64.
+# iOS camera/microphone purpose strings and ARM64 deployment target.
 if [[ -f ios/Runner.xcodeproj/project.pbxproj ]]; then
   python3 - <<'PY'
 from pathlib import Path
+import re
 p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
-import re
-s = re.sub(
-    r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;",
-    "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n\t\t\t\tARCHS = arm64;",
-    s,
-)
+s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;", s)
+if "ARCHS = arm64;" not in s:
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n\t\t\t\tARCHS = arm64;")
 p.write_text(s)
 PY
 fi
@@ -127,6 +116,6 @@ with p.open("wb") as f:
 PY
 fi
 
-echo "Running dependency resolution..."
+echo "Resolving Flutter dependencies..."
 flutter pub get
 echo "CamStory setup completed."
