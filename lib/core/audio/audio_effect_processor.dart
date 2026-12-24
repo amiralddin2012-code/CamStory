@@ -84,14 +84,20 @@ class AudioEffectProcessor {
       final sample = input[i].toDouble();
       final highPassed = sample - previous[channel] * 0.92;
       previous[channel] = sample;
-      output[i] = _toPcm16(math.tanh(highPassed / 9000) * 18000);
+      output[i] = _toPcm16(_tanh(highPassed / 9000) * 18000);
     }
   }
 
   static void _vintage(Int16List input, Int16List output) {
     for (var i = 0; i < input.length; i++) {
-      output[i] = _toPcm16(math.tanh(input[i] / 26000) * 30000);
+      output[i] = _toPcm16(_tanh(input[i] / 26000) * 30000);
     }
+  }
+
+  static double _tanh(double value) {
+    final bounded = value.clamp(-10.0, 10.0).toDouble();
+    final exponential = math.exp(2 * bounded);
+    return (exponential - 1) / (exponential + 1);
   }
 
   static int _toPcm16(double value) {
