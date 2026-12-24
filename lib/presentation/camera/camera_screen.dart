@@ -454,6 +454,7 @@ class _CameraScreenState extends State<CameraScreen>
         final frame = await _faceFilterService?.process(
           image, camera, controller.value.deviceOrientation,
           includeSkinMask: _activeSkinTone.id != 'off',
+          requireIris: _activeFaceFilter.id.startsWith('eyes_'),
         );
         if (frame == null || !mounted || !identical(_controller, controller)) return;
         final previousMask = _skinMaskImage;
