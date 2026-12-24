@@ -15,6 +15,7 @@ import '../gallery/gallery_screen.dart';
 import '../../core/effects/effect_preset.dart';
 import '../effects/effect_filter.dart';
 import '../../core/templates/capture_template.dart';
+import '../../core/camera/zoom_presets.dart';
 import '../templates/template_overlay.dart';
 import '../settings/settings_screen.dart';
 
@@ -42,6 +43,9 @@ class _CameraScreenState extends State<CameraScreen>
   CaptureTemplate _activeTemplate = TemplateCatalog.clean;
   String? _errorMessage;
   double _aspectRatio = 9 / 16;
+  double _minZoom = 1.0;
+  double _maxZoom = 1.0;
+  double _currentZoom = 1.0;
   String _captureMode = 'photo';
   String _sceneMode = 'day';
   int _captureTimerSeconds = 0;
@@ -189,6 +193,24 @@ class _CameraScreenState extends State<CameraScreen>
         enableAudio: true,
       );
       await candidate.initialize();
+      var minZoom = 1.0;
+      var maxZoom = 1.0;
+      try {
+        minZoom = await candidate.getMinZoomLevel();
+        maxZoom = await candidate.getMaxZoomLevel();
+        if (!minZoom.isFinite || !maxZoom.isFinite || maxZoom < minZoom) {
+          minZoom = 1.0;
+          maxZoom = 1.0;
+        }
+      } catch (_) {
+        // Some camera implementations do not expose zoom capabilities.
+      }
+      final initialZoom = ZoomPresets.clamp(1.0, minZoom, maxZoom);
+      try {
+        await candidate.setZoomLevel(initialZoom);
+      } catch (_) {
+        // Keep the camera usable even if hardware zoom initialization fails.
+      }
 
       if (!mounted) {
         await candidate.dispose();
@@ -198,6 +220,9 @@ class _CameraScreenState extends State<CameraScreen>
       final previous = _controller;
       setState(() {
         _controller = candidate;
+        _minZoom = minZoom;
+        _maxZoom = maxZoom;
+        _currentZoom = initialZoom;
         _isInitializing = false;
       });
       if (previous != null && previous != candidate) {
@@ -239,6 +264,81 @@ class _CameraScreenState extends State<CameraScreen>
     _controller = null;
     if (old != null) await old.dispose();
     if (mounted) await _initializeCamera();
+  }
+
+  Future<void> _applyZoom(double requestedZoom) async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final zoom = ZoomPresets.clamp(requestedZoom, _minZoom, _maxZoom);
+    try {
+      await controller.setZoomLevel(zoom);
+      if (mounted) setState(() => _currentZoom = zoom);
+    } catch (error) {
+      _showSnack('تعذر تغيير التقريب: $error');
+    }
+  }
+
+  Widget _buildZoomControls() {
+    final presets = ZoomPresets.supported(_minZoom, _maxZoom);
+    final canZoom = _maxZoom > _minZoom;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const SizedBox(
+                width: 54,
+                child: Text('التقريب', style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                )),
+              ),
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  spacing: 5,
+                  children: [
+                    for (final preset in presets)
+                      ChoiceChip(
+                        label: Text('${preset.toStringAsFixed(0)}×'),
+                        selected: (_currentZoom - preset).abs() < 0.06,
+                        onSelected: canZoom ? (_) => unawaited(_applyZoom(preset)) : null,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        labelStyle: const TextStyle(fontSize: 10, color: Colors.white),
+                        backgroundColor: const Color(0xFF20232D),
+                        selectedColor: const Color(0xFF6846D9),
+                        side: BorderSide.none,
+                      ),
+                  ],
+                ),
+              ),
+              Text(
+                '${_currentZoom.toStringAsFixed(1)}×',
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          if (canZoom)
+            Slider(
+              value: _currentZoom.clamp(_minZoom, _maxZoom).toDouble(),
+              min: _minZoom,
+              max: _maxZoom,
+              onChanged: (value) => setState(() => _currentZoom = value),
+              onChangeEnd: (value) => unawaited(_applyZoom(value)),
+              activeColor: const Color(0xFF9B7BFF),
+              inactiveColor: Colors.white24,
+            ),
+          if (!canZoom)
+            const Text(
+              'لا يدعم هذا المستشعر التقريب عبر واجهة الكاميرا.',
+              style: TextStyle(color: Colors.white54, fontSize: 10),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _captureWithConfiguredTimer() async {
@@ -493,6 +593,7 @@ class _CameraScreenState extends State<CameraScreen>
               '16:9' => 16 / 9, '4:3' => 4 / 3, '1:1' => 1.0, '3:2' => 3 / 2, _ => 9 / 16,
             });
           }),
+          _buildZoomControls(),
           const Padding(
             padding: EdgeInsets.only(top: 2, bottom: 4),
             child: Text('النسبة تضبط إطار المعاينة حالياً؛ قص الفيديو النهائي بهذه الأبعاد يحتاج محرك تصدير فيديو.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10)),
