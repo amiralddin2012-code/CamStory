@@ -157,6 +157,8 @@ class _CameraScreenState extends State<CameraScreen>
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
       _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
+      _activeSkinTone = SkinToneCatalog.byId(prefs.getString('settings.skinTone') ?? 'off');
+      _skinToneIntensity = (prefs.getDouble('settings.skinToneIntensity') ?? 0.55).clamp(0.0, 1.0).toDouble();
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
