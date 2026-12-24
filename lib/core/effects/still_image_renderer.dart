@@ -64,8 +64,14 @@ abstract final class StillImageRenderer {
 
   static void _drawTemplate(img.Image image, CaptureTemplate template) {
     final shortestSide = image.width < image.height ? image.width : image.height;
-    final inset = (shortestSide * 0.035).round().clamp(4, 80).toInt();
-    final thickness = (shortestSide * 0.004).round().clamp(2, 12).toInt();
+    // The built-in 24px font and frame need room; avoid inverted drawing
+    // coordinates on tiny thumbnails or unusually small camera outputs.
+    if (shortestSide < 64) return;
+    final inset = (shortestSide * 0.035)
+        .round()
+        .clamp(3, (shortestSide ~/ 4))
+        .toInt();
+    final thickness = (shortestSide * 0.004).round().clamp(1, 12).toInt();
     final accent = img.ColorRgb8(
       template.accent.red,
       template.accent.green,
