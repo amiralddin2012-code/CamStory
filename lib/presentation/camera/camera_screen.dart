@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +71,7 @@ class _CameraScreenState extends State<CameraScreen>
   FaceFilterService? _faceFilterService;
   List<Face> _detectedFaces = const [];
   Size? _faceImageSize;
+  ui.Image? _skinMaskImage;
 
   @override
   void initState() {
@@ -84,6 +86,8 @@ class _CameraScreenState extends State<CameraScreen>
     _recordingTimer?.cancel();
     final faceService = _faceFilterService;
     _faceFilterService = null;
+    _skinMaskImage?.dispose();
+    _skinMaskImage = null;
     if (faceService != null) unawaited(faceService.close());
     final controller = _controller;
     _controller = null;
@@ -409,12 +413,18 @@ class _CameraScreenState extends State<CameraScreen>
       await controller.startImageStream((CameraImage image) async {
         final frame = await _faceFilterService?.process(
           image, camera, controller.value.deviceOrientation,
+          includeSkinMask: _activeSkinTone.id != 'off',
         );
         if (frame == null || !mounted || !identical(_controller, controller)) return;
+        final previousMask = _skinMaskImage;
         setState(() {
           _detectedFaces = frame.faces;
           _faceImageSize = frame.imageSize;
+          _skinMaskImage = frame.skinMask;
         });
+        if (previousMask != null && previousMask != frame.skinMask) {
+          previousMask.dispose();
+        }
       });
     } catch (error) {
       if (mounted) _showSnack('تعذر تشغيل تتبع الوجه على هذا الجهاز: $error');
@@ -428,7 +438,13 @@ class _CameraScreenState extends State<CameraScreen>
     } catch (_) {
       // Camera may already be stopping during a lifecycle transition.
     }
-    if (mounted) setState(() { _detectedFaces = const []; _faceImageSize = null; });
+    final previousMask = _skinMaskImage;
+    if (mounted) setState(() {
+      _detectedFaces = const [];
+      _faceImageSize = null;
+      _skinMaskImage = null;
+    });
+    previousMask?.dispose();
   }
 
   Widget _buildFaceFilterPicker() {
@@ -913,6 +929,7 @@ class _CameraScreenState extends State<CameraScreen>
                   skinTone: _activeSkinTone,
                   skinIntensity: _skinToneIntensity,
                   mirror: _isFrontCamera,
+                  skinMask: _skinMaskImage,
                 )),
               if (_showGrid) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CameraGridPainter()))),
               const Positioned(top: 8, left: 8, child: FpsCounter()),
