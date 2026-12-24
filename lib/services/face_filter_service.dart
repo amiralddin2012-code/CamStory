@@ -82,11 +82,7 @@ class FaceFilterService {
         faces = result.faces;
         final mask = result.segmentationMask;
         if (mask is mp.MulticlassSegmentationMask) {
-          skinMask = await _makeAlphaMask(
-            mask.faceSkinMask,
-            mask.width,
-            mask.height,
-          );
+          skinMask = await _makeAlphaMask(mask);
         }
       } else {
         faces = await detector.detectFacesFromCameraImage(
@@ -116,26 +112,30 @@ class FaceFilterService {
     }
   }
 
-  Future<ui.Image> _makeAlphaMask(
-    Float32List probabilities,
-    int width,
-    int height,
-  ) {
-    final count = width * height;
-    if (width <= 0 || height <= 0 || probabilities.length < count) {
-      throw StateError('Invalid face-skin segmentation mask dimensions.');
+  Future<ui.Image> _makeAlphaMask(mp.MulticlassSegmentationMask mask) {
+    // The model letterboxes non-square camera frames. Crop its valid image
+    // region before displaying the mask, otherwise the skin layer is stretched
+    // over the face and drifts away from the underlying camera pixels.
+    final valid = mp.maskValidRegion(mask);
+    final width = valid.x1 - valid.x0;
+    final height = valid.y1 - valid.y0;
+    if (width <= 0 || height <= 0) {
+      throw StateError('Invalid face-skin segmentation valid region.');
     }
-    final rgba = Uint8List(count * 4);
-    for (var i = 0; i < count; i++) {
-      final probability = probabilities[i].clamp(0.0, 1.0);
-      // A soft threshold suppresses weak background bleed while preserving
-      // antialiased skin boundaries from the model's probability output.
-      final alpha = ((probability - 0.08) / 0.84).clamp(0.0, 1.0);
-      final offset = i * 4;
-      rgba[offset] = 255;
-      rgba[offset + 1] = 255;
-      rgba[offset + 2] = 255;
-      rgba[offset + 3] = (alpha * 255).round();
+    final rgba = Uint8List(width * height * 4);
+    final probabilities = mask.faceSkinMask;
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final sourceIndex = (y + valid.y0) * mask.width + (x + valid.x0);
+        final probability = probabilities[sourceIndex].clamp(0.0, 1.0);
+        // Keep soft probability edges while suppressing low-confidence bleed.
+        final alpha = ((probability - 0.08) / 0.84).clamp(0.0, 1.0);
+        final offset = (y * width + x) * 4;
+        rgba[offset] = 255;
+        rgba[offset + 1] = 255;
+        rgba[offset + 2] = 255;
+        rgba[offset + 3] = (alpha * 255).round();
+      }
     }
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(
