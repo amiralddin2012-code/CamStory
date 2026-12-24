@@ -3,6 +3,11 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../presentation/gallery/gallery_screen.dart';
+import '../../presentation/settings/settings_screen.dart';
+import '../../services/media_service.dart';
 
 import 'widgets/countdown_overlay.dart';
 import 'widgets/fps_counter.dart';
@@ -30,11 +35,14 @@ class _CameraScreenState extends State<CameraScreen>
   Duration _recordingDuration = Duration.zero;
   ResolutionPreset _resolution = ResolutionPreset.high;
   String? _errorMessage;
+  int _countdownSeconds = 3;
+  bool _countdownCancelled = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadPreferences());
     unawaited(_initializeCamera());
   }
 
@@ -178,20 +186,51 @@ class _CameraScreenState extends State<CameraScreen>
     if (mounted) await _initializeCamera();
   }
 
+  Future<void> _loadPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _countdownSeconds = preferences.getInt('camera_countdown_seconds') ?? 3);
+  }
+
   Future<void> _startCountdownAndCapture() async {
     if (_controller == null || _isRecording || _isCapturing ||
         _countdownValue > 0) {
       return;
     }
+    if (_countdownSeconds <= 0) {
+      await _capturePhoto();
+      return;
+    }
 
-    for (var value = 3; value > 0; value--) {
-      if (!mounted) return;
+    _countdownCancelled = false;
+    for (var value = _countdownSeconds; value > 0; value--) {
+      if (!mounted || _countdownCancelled) break;
       setState(() => _countdownValue = value);
       await Future<void>.delayed(const Duration(seconds: 1));
     }
     if (!mounted) return;
+    final cancelled = _countdownCancelled;
     setState(() => _countdownValue = 0);
-    await _capturePhoto();
+    if (!cancelled) await _capturePhoto();
+  }
+
+  void _cancelCountdown() {
+    if (_countdownValue == 0) return;
+    _countdownCancelled = true;
+    setState(() => _countdownValue = 0);
+  }
+
+  Future<void> _openGallery() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const GalleryScreen()),
+    );
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+    );
+    await _loadPreferences();
   }
 
   Future<void> _capturePhoto() async {
@@ -206,7 +245,8 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _isCapturing = true);
     try {
       final file = await controller.takePicture();
-      _showSnack('Photo captured: ${file.name}');
+      await MediaService.importCapture(file.path, isVideo: false);
+      _showSnack('Photo saved in CamStory Gallery');
     } catch (error) {
       _showSnack('Photo capture failed: $error');
     } finally {
@@ -258,13 +298,14 @@ class _CameraScreenState extends State<CameraScreen>
     _recordingTimer = null;
     try {
       final file = await controller.stopVideoRecording();
+      await MediaService.importCapture(file.path, isVideo: true);
       if (!mounted) return;
       setState(() {
         _isRecording = false;
         _recordingDuration = Duration.zero;
         _recordingStartTime = null;
       });
-      if (!silent) _showSnack('Video captured: ${file.name}');
+      if (!silent) _showSnack('Video saved in CamStory Gallery');
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -351,7 +392,10 @@ class _CameraScreenState extends State<CameraScreen>
         ),
         const Positioned(top: 8, left: 8, child: FpsCounter()),
         if (_countdownValue > 0)
-          CountdownOverlay(value: _countdownValue),
+          GestureDetector(
+            onTap: _cancelCountdown,
+            child: CountdownOverlay(value: _countdownValue),
+          ),
         if (_isRecording)
           Positioned(
             top: 8,
@@ -361,12 +405,27 @@ class _CameraScreenState extends State<CameraScreen>
         Positioned(
           top: 4,
           right: 4,
-          child: IconButton(
-            tooltip: 'Switch camera',
-            onPressed: _isRecording || _isInitializing
-                ? null
-                : () => unawaited(_switchCamera()),
-            icon: const Icon(Icons.cameraswitch, color: Colors.white),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Gallery',
+                onPressed: _isRecording ? null : () => unawaited(_openGallery()),
+                icon: const Icon(Icons.photo_library_outlined, color: Colors.white),
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: _isRecording ? null : () => unawaited(_openSettings()),
+                icon: const Icon(Icons.settings_outlined, color: Colors.white),
+              ),
+              IconButton(
+                tooltip: 'Switch camera',
+                onPressed: _isRecording || _isInitializing
+                    ? null
+                    : () => unawaited(_switchCamera()),
+                icon: const Icon(Icons.cameraswitch, color: Colors.white),
+              ),
+            ],
           ),
         ),
         Positioned(
@@ -389,7 +448,7 @@ class _CameraScreenState extends State<CameraScreen>
                 children: [
                   _RoundButton(
                     icon: Icons.timer,
-                    label: '3s',
+                    label: _countdownSeconds == 0 ? 'Off' : '${_countdownSeconds}s',
                     onTap: _isRecording || _isCapturing
                         ? null
                         : () => unawaited(_startCountdownAndCapture()),
