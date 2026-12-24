@@ -3,6 +3,10 @@ import 'package:camstory/core/effects/effect_preset.dart';
 
 void main() {
   group('EffectCatalog', () {
+    test('contains nine curated looks', () {
+      expect(EffectCatalog.values, hasLength(9));
+    });
+
     test('contains unique stable identifiers', () {
       final ids = EffectCatalog.values.map((preset) => preset.id).toList();
       expect(ids.toSet().length, ids.length);
