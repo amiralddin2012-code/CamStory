@@ -35,7 +35,7 @@ s = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 35', s)
 # Force the ABI filter even when Flutter's generated template already
 # contains a broader default filter. Keep this inside defaultConfig.
 s = re.sub(
-    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
+    r'ndk\s*\{[^}]*abiFilters[^}]*\}',
     'ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
     s,
     count=1,
@@ -43,7 +43,7 @@ s = re.sub(
 if "abiFilters" not in s:
     s = s.replace(
         "versionName = flutter.versionName",
-        'versionName = flutter.versionName\\n        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
+        'versionName = flutter.versionName\n        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
         1,
     )
 p.write_text(s)
@@ -67,7 +67,7 @@ s = re.sub(
 if "abiFilters" not in s:
     s = s.replace(
         "versionName flutterVersionName",
-        "versionName flutterVersionName\\n        ndk { abiFilters 'arm64-v8a' }",
+        "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }",
         1,
     )
 p.write_text(s)
