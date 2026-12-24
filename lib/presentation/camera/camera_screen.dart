@@ -240,6 +240,16 @@ class _CameraScreenState extends State<CameraScreen>
     if (mounted) await _initializeCamera();
   }
 
+  Future<void> _captureWithConfiguredTimer() async {
+    if (_captureTimerSeconds > 0) {
+      await _startCountdownAndCapture();
+    } else if (_captureMode == 'video') {
+      await _startRecording();
+    } else {
+      await _capturePhoto();
+    }
+  }
+
   Future<void> _startCountdownAndCapture() async {
     if (_controller == null || _isRecording || _isCapturing ||
         _countdownValue > 0) {
@@ -508,8 +518,8 @@ class _CameraScreenState extends State<CameraScreen>
             _RoundButton(icon: Icons.timer, label: _captureTimerSeconds == 0 ? 'مؤقت' : '${_captureTimerSeconds}s',
               onTap: _isRecording || _isCapturing ? null : () => unawaited(_startCountdownAndCapture())),
             _CaptureButton(isRecording: _isRecording, onTap: _captureMode == 'video'
-              ? (_isRecording ? () => unawaited(_stopRecording()) : () => unawaited(_startRecording()))
-              : () => unawaited(_capturePhoto())),
+              ? (_isRecording ? () => unawaited(_stopRecording()) : () => unawaited(_captureWithConfiguredTimer()))
+              : () => unawaited(_captureWithConfiguredTimer())),
             _RoundButton(icon: _captureMode == 'video' ? Icons.photo_camera : Icons.videocam_outlined,
               label: _captureMode == 'video' ? 'صورة' : 'فيديو',
               onTap: _isRecording || _isCapturing ? null : () => setState(() {
