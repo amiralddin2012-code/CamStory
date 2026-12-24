@@ -362,7 +362,7 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _playSelectionFeedback() async {
-    await _playSelectionFeedback();
+    if (_hapticsEnabled) await HapticFeedback.selectionClick();
     if (_soundEffectsEnabled) await SystemSound.play(SystemSoundType.click);
   }
 
@@ -371,7 +371,7 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.activeEffect', preset.id);
     if (!mounted) return;
     setState(() => _activeEffect = preset);
-    if (_hapticsEnabled) await HapticFeedback.selectionClick();
+    await _playSelectionFeedback();
   }
 
   Future<void> _selectCaptureTemplate(CaptureTemplate template) async {
@@ -379,7 +379,7 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.activeTemplate', template.id);
     if (!mounted) return;
     setState(() => _activeTemplate = template);
-    if (_hapticsEnabled) await HapticFeedback.selectionClick();
+    await _playSelectionFeedback();
   }
 
   bool get _hasActiveFaceEffects =>
@@ -397,7 +397,7 @@ class _CameraScreenState extends State<CameraScreen>
       _skinMaskImage = null;
     });
     previousMask?.dispose();
-    if (_hapticsEnabled) await HapticFeedback.selectionClick();
+    await _playSelectionFeedback();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
@@ -449,12 +449,15 @@ class _CameraScreenState extends State<CameraScreen>
         );
         if (frame == null || !mounted || !identical(_controller, controller)) return;
         final previousMask = _skinMaskImage;
+        final nextMask = frame.skinMask ?? previousMask;
         setState(() {
           _detectedFaces = frame.faces;
           _faceImageSize = frame.imageSize;
-          _skinMaskImage = frame.skinMask;
+          _skinMaskImage = nextMask;
         });
-        if (previousMask != null && previousMask != frame.skinMask) {
+        if (frame.skinMask != null &&
+            previousMask != null &&
+            previousMask != frame.skinMask) {
           previousMask.dispose();
         }
       });
