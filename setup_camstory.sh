@@ -3,9 +3,8 @@ set -euo pipefail
 
 PROJECT_DIR="${1:-.}"
 if [[ "$PROJECT_DIR" != "." ]]; then
-  mkdir -p "$PROJECT_DIR"
-  cp -R . "$PROJECT_DIR/"
-  cd "$PROJECT_DIR"
+  echo "Run this script from the CamStory repository root; custom target copying is not supported." >&2
+  exit 2
 fi
 
 command -v flutter >/dev/null 2>&1 || {
