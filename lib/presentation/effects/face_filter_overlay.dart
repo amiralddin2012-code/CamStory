@@ -1,14 +1,13 @@
 import 'dart:ui' as ui;
 
+import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
 import 'package:flutter/material.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../../core/ar/face_filter_preset.dart';
 import '../../core/ar/skin_tone_preset.dart';
 
-/// Renders face-anchored AR stickers and a semantic per-pixel face-skin mask.
-/// The mask is produced by MediaPipe's multiclass model; only its face-skin
-/// probability channel is tinted, leaving hair, eyes, clothes and background out.
+/// Live overlays use MediaPipe face mesh/iris landmarks and the semantic
+/// face-skin probability mask. No geometric oval is used for skin grading.
 class FaceFilterOverlay extends StatelessWidget {
   const FaceFilterOverlay({
     super.key,
@@ -21,7 +20,7 @@ class FaceFilterOverlay extends StatelessWidget {
     this.skinMask,
   });
 
-  final List<Face> faces;
+  final List<mp.Face> faces;
   final Size sourceSize;
   final FaceFilterPreset preset;
   final SkinTonePreset skinTone;
@@ -31,8 +30,8 @@ class FaceFilterOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (faces.isEmpty ||
-        (preset.id == 'off' && skinTone.id == 'off') ||
+    if ((faces.isEmpty && skinMask == null) ||
+        (preset.id == 'off' && (skinTone.id == 'off' || skinMask == null)) ||
         sourceSize.width <= 0 ||
         sourceSize.height <= 0) {
       return const SizedBox.expand();
@@ -65,7 +64,7 @@ class _FaceStickerPainter extends CustomPainter {
     this.skinMask,
   });
 
-  final List<Face> faces;
+  final List<mp.Face> faces;
   final Size sourceSize;
   final FaceFilterPreset preset;
   final SkinTonePreset skinTone;
@@ -88,8 +87,11 @@ class _FaceStickerPainter extends CustomPainter {
     canvas.translate(dx, dy);
     canvas.scale(scale);
 
+    // The painter is a transparent overlay above the camera texture. Use
+    // srcOver after applying the alpha mask; softLight on a transparent
+    // CustomPaint layer made the previous skin tint effectively invisible.
     if (skinTone.id != 'off' && skinIntensity > 0 && skinMask != null) {
-      final strength = (0.10 + skinIntensity * 0.34).clamp(0.0, 0.46);
+      final strength = (0.12 + skinIntensity * 0.48).clamp(0.0, 0.60);
       final tint = skinTone.color.withValues(alpha: strength);
       canvas.drawImageRect(
         skinMask!,
@@ -97,13 +99,14 @@ class _FaceStickerPainter extends CustomPainter {
         Rect.fromLTWH(0, 0, sourceSize.width, sourceSize.height),
         Paint()
           ..colorFilter = ColorFilter.mode(tint, BlendMode.srcIn)
-          ..blendMode = BlendMode.softLight
+          ..blendMode = BlendMode.srcOver
           ..filterQuality = FilterQuality.medium,
       );
     }
 
     for (final face in faces) {
       final rect = face.boundingBox;
+      _drawFacialFeature(canvas, face, rect);
       if (preset.id == 'off') continue;
 
       final centerX = rect.center.dx;
@@ -156,6 +159,162 @@ class _FaceStickerPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _drawFacialFeature(Canvas canvas, mp.Face face, Rect faceRect) {
+    final id = preset.id;
+    final eyeColor = switch (id) {
+      'eyes_blue' => const Color(0xFF35B9FF),
+      'eyes_green' => const Color(0xFF45D58A),
+      'eyes_hazel' => const Color(0xFFC58A43),
+      'eyes_violet' => const Color(0xFFAA7BFF),
+      _ => null,
+    };
+
+    final eyePair = face.eyes;
+    if (eyePair != null) {
+      for (final eye in [eyePair.leftEye, eyePair.rightEye]) {
+        if (eye == null) continue;
+        final irisPoints = eye.irisContour;
+        if (eyeColor != null && irisPoints.length >= 3) {
+          final irisPath = _closedPath(irisPoints);
+          canvas.drawPath(
+            irisPath,
+            Paint()
+              ..color = eyeColor.withValues(alpha: 0.82)
+              ..style = PaintingStyle.fill,
+          );
+          final irisBounds = irisPath.getBounds();
+          canvas.drawCircle(
+            eye.irisCenter,
+            (irisBounds.width * 0.13).clamp(1.0, 4.0),
+            Paint()..color = const Color(0xFF11131A),
+          );
+          canvas.drawCircle(
+            eye.irisCenter - Offset(irisBounds.width * 0.12, irisBounds.height * 0.12),
+            (irisBounds.width * 0.055).clamp(0.7, 2.0),
+            Paint()..color = Colors.white.withValues(alpha: 0.9),
+          );
+        }
+
+        if (id == 'eyes_big' || id == 'eyes_small') {
+          final contour = eye.contour;
+          if (contour.length >= 5) {
+            final path = _closedPath(contour);
+            final bounds = path.getBounds();
+            final factor = id == 'eyes_big' ? 1.16 : 0.86;
+            canvas.save();
+            canvas.translate(bounds.center.dx, bounds.center.dy);
+            canvas.scale(factor, factor);
+            canvas.translate(-bounds.center.dx, -bounds.center.dy);
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = preset.accent.withValues(alpha: 0.78)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = (faceRect.width * 0.008).clamp(1.0, 2.6),
+            );
+            canvas.restore();
+          }
+        }
+      }
+    }
+
+    if (id == 'nose_slim' || id == 'nose_button') {
+      final bridge = face.getContour(mp.FaceContourType.noseBridge);
+      final base = face.getContour(mp.FaceContourType.noseBottom);
+      if (bridge != null && bridge.length >= 2) {
+        _drawOpenContour(
+          canvas,
+          bridge,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.72)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (faceRect.width * 0.012).clamp(1.0, 2.4)
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      if (base != null && base.length >= 2) {
+        _drawOpenContour(
+          canvas,
+          base,
+          Paint()
+            ..color = const Color(0xFF8C514A).withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (faceRect.width * 0.009).clamp(0.8, 1.8)
+            ..strokeCap = StrokeCap.round,
+        );
+        if (id == 'nose_button') {
+          final tip = base[base.length ~/ 2];
+          canvas.drawCircle(
+            Offset(tip.x, tip.y),
+            (faceRect.width * 0.035).clamp(2.0, 6.0),
+            Paint()..color = preset.accent.withValues(alpha: 0.35),
+          );
+        }
+      }
+    }
+
+    if (id == 'lips_gloss' || id == 'lips_plump') {
+      final upper = face.getContour(mp.FaceContourType.upperLipTop);
+      final lower = face.getContour(mp.FaceContourType.lowerLipBottom);
+      if (upper != null && lower != null &&
+          upper.length >= 3 && lower.length >= 3) {
+        final lipPath = Path()..moveTo(upper.first.x, upper.first.y);
+        for (final point in upper.skip(1)) {
+          lipPath.lineTo(point.x, point.y);
+        }
+        for (final point in lower.reversed) {
+          lipPath.lineTo(point.x, point.y);
+        }
+        lipPath.close();
+        canvas.drawPath(
+          lipPath,
+          Paint()
+            ..color = (id == 'lips_gloss'
+                    ? const Color(0xFFE94E82)
+                    : const Color(0xFFCF3D70))
+                .withValues(alpha: id == 'lips_gloss' ? 0.62 : 0.72)
+            ..style = PaintingStyle.fill,
+        );
+        if (id == 'lips_gloss') {
+          final highlight = Path()
+            ..moveTo(upper[1].x, upper[1].y)
+            ..quadraticBezierTo(
+              upper[upper.length ~/ 2].x,
+              upper[upper.length ~/ 2].y - faceRect.height * 0.012,
+              upper[upper.length - 2].x,
+              upper[upper.length - 2].y,
+            );
+          canvas.drawPath(
+            highlight,
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.65)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = (faceRect.width * 0.009).clamp(0.8, 1.8)
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+      }
+    }
+  }
+
+  Path _closedPath(Iterable<dynamic> points) {
+    final list = points.toList();
+    final path = Path()..moveTo(list.first.x, list.first.y);
+    for (final point in list.skip(1)) {
+      path.lineTo(point.x, point.y);
+    }
+    return path..close();
+  }
+
+  void _drawOpenContour(Canvas canvas, List<dynamic> points, Paint paint) {
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.x, points.first.y);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.x, point.y);
+    }
+    canvas.drawPath(path, paint);
+  }
+
   void _emoji(Canvas canvas, String value, Offset center, double fontSize) {
     final painter = TextPainter(
       text: TextSpan(text: value, style: TextStyle(fontSize: fontSize)),
@@ -184,10 +343,10 @@ class _FaceStickerPainter extends CustomPainter {
     );
     canvas.drawRRect(RRect.fromRectAndRadius(left, const Radius.circular(12)), paint);
     canvas.drawRRect(RRect.fromRectAndRadius(right, const Radius.circular(12)), paint);
-    canvas.drawLine(Offset(left.right, y), Offset(right.left, y), paint);
-    final fill = Paint()..color = preset.accent.withOpacity(0.20);
+    final fill = Paint()..color = preset.accent.withValues(alpha: 0.20);
     canvas.drawRRect(RRect.fromRectAndRadius(left, const Radius.circular(12)), fill);
     canvas.drawRRect(RRect.fromRectAndRadius(right, const Radius.circular(12)), fill);
+    canvas.drawLine(Offset(left.right, y), Offset(right.left, y), paint);
   }
 
   @override
