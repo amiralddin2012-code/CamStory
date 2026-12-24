@@ -18,6 +18,41 @@ if [[ ! -d android || ! -d ios ]]; then
     --platforms=android,ios --description "Professional story camera" .
 fi
 
+# Keep the requested Android application ID and MainActivity package consistent.
+if [[ -f android/app/build.gradle.kts ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/app/build.gradle.kts")
+s = p.read_text()
+s = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
+s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
+p.write_text(s)
+PY
+elif [[ -f android/app/build.gradle ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/app/build.gradle")
+s = p.read_text()
+s = re.sub(r"namespace\\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
+s = re.sub(r"applicationId\\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
+p.write_text(s)
+PY
+fi
+
+if [[ -d android/app/src/main/kotlin ]]; then
+  mkdir -p android/app/src/main/kotlin/app/camstory/camera
+  cat > android/app/src/main/kotlin/app/camstory/camera/MainActivity.kt <<'KOTLIN'
+package app.camstory.camera
+
+import io.flutter.embedding.android.FlutterActivity
+
+class MainActivity : FlutterActivity()
+KOTLIN
+  find android/app/src/main/kotlin -name MainActivity.kt ! -path '*/app/camstory/camera/MainActivity.kt' -delete
+fi
+
 # Flutter templates differ by version (Groovy vs Kotlin DSL).
 if [[ -f android/app/build.gradle.kts ]]; then
   python3 - <<'PY'
