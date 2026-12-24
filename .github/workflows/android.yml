@@ -55,6 +55,24 @@ jobs:
         run: flutter test
       - name: Build release APK (ARM64)
         run: flutter build apk --release --target-platform android-arm64
+      - name: Verify APK package and ABI payload
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("build/app/outputs/flutter-apk/app-release.apk")
+          if not apk.is_file() or apk.stat().st_size < 1_000_000:
+              raise SystemExit("Release APK is missing or unexpectedly small.")
+          with ZipFile(apk) as archive:
+              names = archive.namelist()
+          abi_paths = [name for name in names if name.startswith("lib/") and name.endswith(".so")]
+          abis = {name.split("/")[1] for name in abi_paths}
+          if abis != {"arm64-v8a"}:
+              raise SystemExit(f"Expected ARM64-only native libraries, found: {sorted(abis)}")
+          if "lib/arm64-v8a/libapp.so" not in names:
+              raise SystemExit("Flutter ARM64 app library is missing.")
+          print(f"Verified {apk.stat().st_size} bytes; ABI payload: {sorted(abis)}")
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
