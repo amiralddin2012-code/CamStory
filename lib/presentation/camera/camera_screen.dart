@@ -123,7 +123,6 @@ class _CameraScreenState extends State<CameraScreen>
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
       _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
-      _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
     });
     await _initializeCamera();
   }
@@ -152,6 +151,7 @@ class _CameraScreenState extends State<CameraScreen>
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
+      _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
@@ -689,6 +689,9 @@ class _CameraScreenState extends State<CameraScreen>
       );
     } catch (error) {
       _showSnack('Recording could not start: $error');
+      if (wasFaceStreamActive && mounted && _activeFaceFilter.id != 'off') {
+        await _startFaceDetection(controller, controller.description);
+      }
     }
   }
 
