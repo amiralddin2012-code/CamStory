@@ -70,9 +70,11 @@ from pathlib import Path
 p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
 import re
-s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;", s)
-if "EXCLUDED_ARCHS[sdk=iphonesimulator*]" not in s:
-    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\\n\\t\\t\\t\\tARCHS = arm64;", 1)
+s = re.sub(
+    r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;",
+    "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\\n\\t\\t\\t\\tARCHS = arm64;",
+    s,
+)
 p.write_text(s)
 PY
 fi
