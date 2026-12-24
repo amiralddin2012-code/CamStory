@@ -374,7 +374,9 @@ class _CameraScreenState extends State<CameraScreen>
     _faceFilterService ??= FaceFilterService();
     try {
       await controller.startImageStream((CameraImage image) async {
-        final frame = await _faceFilterService?.process(image, camera);
+        final frame = await _faceFilterService?.process(
+          image, camera, controller.value.deviceOrientation,
+        );
         if (frame == null || !mounted || !identical(_controller, controller)) return;
         setState(() {
           _detectedFaces = frame.faces;
