@@ -21,7 +21,7 @@ chmod +x setup_camstory.sh
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 ```
 
 The setup script creates the native Android/iOS scaffolding when absent and applies Android ARM64/API settings. iOS builds must be performed on macOS with Xcode.
@@ -30,7 +30,7 @@ The setup script creates the native Android/iOS scaffolding when absent and appl
 Captured files are produced by the camera plugin in the app's temporary/cache location. This initial version does not yet publish media into the system gallery. Add a dedicated gallery/media-library workflow before claiming gallery save support.
 
 ## Icon concepts
-- `camstory-icon-1.svg`: mascot with bow
-- `camstory-icon-2.svg`: mascot with camera
-- `camstory-icon-3.svg`: Pro mascot
-- `camstory-icon-4.svg`: circular badge
+- `camstory-icon-1-bow.svg`: mascot with bow
+- `camstory-icon-2-camera.svg`: mascot with camera
+- `camstory-icon-3-pro.svg`: Pro mascot
+- `camstory-icon-4-ring.svg`: circular badge
