@@ -383,11 +383,14 @@ class _CameraScreenState extends State<CameraScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('settings.skinTone', preset.id);
     if (!mounted) return;
+    final previousMask = _skinMaskImage;
     setState(() {
       _activeSkinTone = preset;
       _detectedFaces = const [];
       _faceImageSize = null;
+      _skinMaskImage = null;
     });
+    previousMask?.dispose();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
@@ -432,11 +435,12 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _stopFaceDetection(CameraController controller) async {
-    if (!controller.value.isStreamingImages) return;
-    try {
-      await controller.stopImageStream();
-    } catch (_) {
-      // Camera may already be stopping during a lifecycle transition.
+    if (controller.value.isStreamingImages) {
+      try {
+        await controller.stopImageStream();
+      } catch (_) {
+        // Camera may already be stopping during a lifecycle transition.
+      }
     }
     final previousMask = _skinMaskImage;
     if (mounted) setState(() {
