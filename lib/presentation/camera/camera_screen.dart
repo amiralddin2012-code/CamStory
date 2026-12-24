@@ -10,6 +10,8 @@ import 'widgets/recording_indicator.dart';
 import 'widgets/resolution_selector.dart';
 import '../../services/media_service.dart';
 import '../gallery/gallery_screen.dart';
+import '../../core/effects/effect_preset.dart';
+import '../effects/effect_filter.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -31,6 +33,7 @@ class _CameraScreenState extends State<CameraScreen>
   DateTime? _recordingStartTime;
   Duration _recordingDuration = Duration.zero;
   ResolutionPreset _resolution = ResolutionPreset.high;
+  EffectPreset _activeEffect = EffectCatalog.neutral;
   String? _errorMessage;
 
   @override
@@ -351,7 +354,10 @@ class _CameraScreenState extends State<CameraScreen>
         Center(
           child: AspectRatio(
             aspectRatio: controller.value.aspectRatio,
-            child: CameraPreview(controller),
+            child: EffectFilter(
+              preset: _activeEffect,
+              child: CameraPreview(controller),
+            ),
           ),
         ),
         const Positioned(top: 8, left: 8, child: FpsCounter()),
@@ -398,7 +404,31 @@ class _CameraScreenState extends State<CameraScreen>
             children: [
               if (!_isRecording)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: EffectCatalog.values.map((preset) {
+                        final selected = _activeEffect.id == preset.id;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text(preset.name),
+                            selected: selected,
+                            onSelected: (_) =>
+                                setState(() => _activeEffect = preset),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              if (!_isRecording)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: ResolutionSelector(
                     current: _resolution,
                     onChanged: (value) => unawaited(_changeResolution(value)),
