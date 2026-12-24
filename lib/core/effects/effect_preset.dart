@@ -81,12 +81,64 @@ abstract final class EffectCatalog {
     ],
   );
 
+  static const cinematic = EffectPreset(
+    id: 'cinematic',
+    name: 'Cinematic',
+    description: 'Deeper contrast with cool shadows and warm highlights.',
+    matrix: <double>[
+      1.12, 0.02, -0.02, 0, 3,
+      0, 1.02, 0.01, 0, 1,
+      0.02, 0.04, 1.08, 0, 2,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const vivid = EffectPreset(
+    id: 'vivid',
+    name: 'Vivid',
+    description: 'Stronger color separation and lively midtones.',
+    matrix: <double>[
+      1.18, -0.08, -0.08, 0, 0,
+      -0.05, 1.12, -0.05, 0, 0,
+      -0.04, -0.04, 1.16, 0, 0,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const rose = EffectPreset(
+    id: 'rose',
+    name: 'Rose',
+    description: 'Soft rose warmth for portraits and lifestyle shots.',
+    matrix: <double>[
+      1.08, 0.03, 0.01, 0, 4,
+      0.02, 0.98, 0.01, 0, 1,
+      0.01, 0.01, 1.04, 0, 4,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const faded = EffectPreset(
+    id: 'faded',
+    name: 'Faded',
+    description: 'Soft lifted blacks and restrained saturation.',
+    matrix: <double>[
+      0.90, 0.04, 0.03, 0, 16,
+      0.03, 0.90, 0.03, 0, 16,
+      0.02, 0.04, 0.88, 0, 18,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
   static const values = <EffectPreset>[
     neutral,
     golden,
     cool,
     mono,
     vintage,
+    cinematic,
+    vivid,
+    rose,
+    faded,
   ];
 
   static EffectPreset byId(String id) =>
