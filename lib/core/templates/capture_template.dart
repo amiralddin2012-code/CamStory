@@ -104,4 +104,9 @@ abstract final class TemplateCatalog {
     clean, memory, story, night, social, travel, minimal,
     birthday, foodie, event,
   ];
+
+  static CaptureTemplate byId(String id) => values.firstWhere(
+        (template) => template.id == id,
+        orElse: () => clean,
+      );
 }
