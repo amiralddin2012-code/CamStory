@@ -53,6 +53,7 @@ abstract final class MediaService {
     required bool isVideo,
     EffectPreset effect = EffectCatalog.neutral,
     CaptureTemplate template = TemplateCatalog.clean,
+    bool preserveOriginal = false,
   }) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
@@ -64,9 +65,15 @@ abstract final class MediaService {
     final prefix = isVideo ? 'VID' : 'IMG';
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final destination = File('${directory.path}/${prefix}_$stamp.$extension');
+    MediaItem? originalItem;
     if (isVideo) {
       await source.copy(destination.path);
     } else {
+      if (preserveOriginal) {
+        final original = File('${directory.path}/ORG_$stamp.jpg');
+        await source.copy(original.path);
+        originalItem = MediaItem(path: original.path, isVideo: false, createdAt: DateTime.now());
+      }
       final rendered = await compute(_renderStillImage, <String, Object>{
         'bytes': await source.readAsBytes(),
         'effectId': effect.id,
@@ -81,7 +88,7 @@ abstract final class MediaService {
       createdAt: DateTime.now(),
     );
     final items = await getAll();
-    await _writeIndex([item, ...items]);
+    await _writeIndex([item, if (originalItem != null) originalItem, ...items]);
     return item;
   }
 
