@@ -64,8 +64,8 @@ abstract final class StillImageRenderer {
 
   static void _drawTemplate(img.Image image, CaptureTemplate template) {
     final shortestSide = image.width < image.height ? image.width : image.height;
-    final inset = (shortestSide * 0.035).round().clamp(4, 80);
-    final thickness = (shortestSide * 0.004).round().clamp(2, 12);
+    final inset = (shortestSide * 0.035).round().clamp(4, 80).toInt();
+    final thickness = (shortestSide * 0.004).round().clamp(2, 12).toInt();
     final accent = img.ColorRgb8(
       template.accent.red,
       template.accent.green,
