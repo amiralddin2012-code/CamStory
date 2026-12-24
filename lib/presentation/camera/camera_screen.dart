@@ -108,7 +108,7 @@ class _CameraScreenState extends State<CameraScreen>
       _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
-      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'natural');
+      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
     });
     await _initializeCamera();
@@ -136,7 +136,7 @@ class _CameraScreenState extends State<CameraScreen>
         prefs.getString('settings.audioEffect') ?? 'original',
       ).id;
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
-      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'natural');
+      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
     });
     if (nextResolution != _resolution) {
