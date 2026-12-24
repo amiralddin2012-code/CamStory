@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widgets/countdown_overlay.dart';
 import 'widgets/fps_counter.dart';
@@ -42,12 +43,16 @@ class _CameraScreenState extends State<CameraScreen>
   double _aspectRatio = 9 / 16;
   String _captureMode = 'photo';
   String _sceneMode = 'day';
+  int _captureTimerSeconds = 0;
+  bool _showGrid = true;
+  bool _hapticsEnabled = true;
+  bool _saveOriginal = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_initializeCamera());
+    unawaited(_loadPreferencesAndInitialize());
   }
 
   @override
@@ -69,6 +74,47 @@ class _CameraScreenState extends State<CameraScreen>
       unawaited(_releaseCameraForLifecycle());
     } else if (state == AppLifecycleState.resumed) {
       unawaited(_initializeCamera());
+    }
+  }
+
+  Future<void> _loadPreferencesAndInitialize() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final videoQuality = prefs.getString('settings.videoQuality') ?? '1080p';
+    _resolution = switch (videoQuality) {
+      '720p' => ResolutionPreset.medium,
+      '1440p' => ResolutionPreset.veryHigh,
+      'Max' => ResolutionPreset.max,
+      _ => ResolutionPreset.high,
+    };
+    setState(() {
+      _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
+      _showGrid = prefs.getBool('settings.grid') ?? true;
+      _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
+      _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
+    });
+    await _initializeCamera();
+  }
+
+  Future<void> _refreshPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final videoQuality = prefs.getString('settings.videoQuality') ?? '1080p';
+    final nextResolution = switch (videoQuality) {
+      '720p' => ResolutionPreset.medium,
+      '1440p' => ResolutionPreset.veryHigh,
+      'Max' => ResolutionPreset.max,
+      _ => ResolutionPreset.high,
+    };
+    setState(() {
+      _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
+      _showGrid = prefs.getBool('settings.grid') ?? true;
+      _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
+      _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
+    });
+    if (nextResolution != _resolution) {
+      _resolution = nextResolution;
+      await _replaceCamera();
     }
   }
 
@@ -197,14 +243,18 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
 
-    for (var value = 3; value > 0; value--) {
+    for (var value = _captureTimerSeconds; value > 0; value--) {
       if (!mounted) return;
       setState(() => _countdownValue = value);
       await Future<void>.delayed(const Duration(seconds: 1));
     }
     if (!mounted) return;
     setState(() => _countdownValue = 0);
-    await _capturePhoto();
+    if (_captureMode == 'video') {
+      await _startRecording();
+    } else {
+      await _capturePhoto();
+    }
   }
 
   Future<void> _capturePhoto() async {
@@ -224,7 +274,9 @@ class _CameraScreenState extends State<CameraScreen>
         isVideo: false,
         effect: _activeEffect,
         template: _activeTemplate,
+        preserveOriginal: _saveOriginal,
       );
+      if (_hapticsEnabled) await HapticFeedback.mediumImpact();
       _showSnack('Photo saved to CamStory Library');
     } catch (error) {
       _showSnack('Photo capture failed: $error');
@@ -352,7 +404,7 @@ class _CameraScreenState extends State<CameraScreen>
         ),
         IconButton(
           tooltip: 'الإعدادات',
-          onPressed: _isRecording ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+          onPressed: _isRecording ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())).then((_) => _refreshPreferences()),
           icon: const Icon(Icons.tune_rounded, color: Colors.white),
         ),
         IconButton(
@@ -384,6 +436,7 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
               ),
+              if (_showGrid) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CameraGridPainter()))),
               const Positioned(top: 8, left: 8, child: FpsCounter()),
               if (_countdownValue > 0) CountdownOverlay(value: _countdownValue),
               if (_isRecording) Positioned(top: 8, right: 8, child: RecordingIndicator(duration: _recordingDuration)),
@@ -448,7 +501,7 @@ class _CameraScreenState extends State<CameraScreen>
           if (!_isRecording) ResolutionSelector(current: _resolution, onChanged: (v) => unawaited(_changeResolution(v))),
           const SizedBox(height: 4),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            _RoundButton(icon: Icons.timer, label: '3s',
+            _RoundButton(icon: Icons.timer, label: _captureTimerSeconds == 0 ? 'مؤقت' : '${_captureTimerSeconds}s',
               onTap: _isRecording || _isCapturing ? null : () => unawaited(_startCountdownAndCapture())),
             _CaptureButton(isRecording: _isRecording, onTap: _captureMode == 'video'
               ? (_isRecording ? () => unawaited(_stopRecording()) : () => unawaited(_startRecording()))
@@ -486,6 +539,26 @@ class _CameraScreenState extends State<CameraScreen>
       ))),
     ]);
   }
+}
+
+class _CameraGridPainter extends CustomPainter {
+  const _CameraGridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.28)
+      ..strokeWidth = 0.7;
+    for (var i = 1; i < 3; i++) {
+      final x = size.width * i / 3;
+      final y = size.height * i / 3;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CameraGridPainter oldDelegate) => false;
 }
 
 class _CaptureButton extends StatelessWidget {
