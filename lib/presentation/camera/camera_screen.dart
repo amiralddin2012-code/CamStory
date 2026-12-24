@@ -1352,9 +1352,9 @@ class _CameraScreenState extends State<CameraScreen>
     bool near(double value) => (_aspectRatio - value).abs() < 0.015;
     if (near(9 / 16)) return '9:16';
     if (near(16 / 9)) return '16:9';
-    if (near(4 / 3)) return '4:3';
+    if (near(3 / 4) || near(4 / 3)) return '4:3';
     if (near(1.0)) return '1:1';
-    if (near(3 / 2)) return '3:2';
+    if (near(2 / 3) || near(3 / 2)) return '3:2';
     return '9:16';
   }
 
