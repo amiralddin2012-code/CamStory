@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
+import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
