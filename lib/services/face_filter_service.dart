@@ -14,7 +14,7 @@ class FaceDetectionFrame {
 
   final List<mp.Face> faces;
   /// Coordinate space returned by MediaPipe after rotation and maxDim scaling.
-  final Size imageSize;
+  final ui.Size imageSize;
   /// Semantic face-skin probability mask in the same upright image space.
   final ui.Image? skinMask;
 }
