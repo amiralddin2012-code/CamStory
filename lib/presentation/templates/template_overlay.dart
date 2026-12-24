@@ -26,7 +26,7 @@ class TemplateOverlay extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: template.accent.withValues(alpha: 0.8),
+                    color: template.accent.withOpacity(0.8),
                     width: 1.4,
                   ),
                   borderRadius: BorderRadius.circular(18),
