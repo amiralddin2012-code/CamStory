@@ -69,8 +69,12 @@ fi
 if [[ -f android/app/src/main/AndroidManifest.xml ]]; then
   python3 - <<'PY'
 from pathlib import Path
+import re
 p = Path("android/app/src/main/AndroidManifest.xml")
 s = p.read_text()
+s = re.sub(r'android:label="[^"]+"', 'android:label="CamStory"', s, count=1)
+if 'android:label=' not in s:
+    s = s.replace('<application', '<application android:label="CamStory"', 1)
 for permission in (
     '    <uses-permission android:name="android.permission.CAMERA" />',
     '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
