@@ -55,7 +55,7 @@ class _FaceStickerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final scale = (size.width / sourceSize.width)
-        .clamp(size.height / sourceSize.height, double.infinity);
+        .clamp(size.height / sourceSize.height, double.infinity).toDouble();
     final dx = (size.width - sourceSize.width * scale) / 2;
     final dy = (size.height - sourceSize.height * scale) / 2;
 
@@ -73,7 +73,7 @@ class _FaceStickerPainter extends CustomPainter {
       final top = rect.top;
       final width = rect.width;
       final height = rect.height;
-      final stickerSize = (width * 0.42).clamp(28.0, 112.0);
+      final stickerSize = (width * 0.42).clamp(28.0, 112.0).toDouble();
       final mainY = top - stickerSize * 0.52;
 
       switch (preset.id) {
@@ -131,7 +131,7 @@ class _FaceStickerPainter extends CustomPainter {
     final paint = Paint()
       ..color = preset.accent
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (face.width * 0.025).clamp(1.5, 4.0);
+      ..strokeWidth = (face.width * 0.025).clamp(1.5, 4.0).toDouble();
     final y = face.top + face.height * 0.39;
     final lensWidth = face.width * 0.31;
     final lensHeight = face.height * 0.17;
