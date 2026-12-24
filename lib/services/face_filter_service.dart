@@ -69,7 +69,7 @@ class FaceFilterService {
         enableTracking: true,
         minFacePresenceConfidence: 0.0,
         withSegmentation: withSegmentation,
-        if (segmentation != null) segmentationConfig: segmentation,
+        segmentationConfig: segmentation,
         useCompiledModel: true,
       );
     } catch (error) {
@@ -83,7 +83,7 @@ class FaceFilterService {
         enableTracking: true,
         minFacePresenceConfidence: 0.0,
         withSegmentation: withSegmentation,
-        if (segmentation != null) segmentationConfig: segmentation,
+        segmentationConfig: segmentation,
         useCompiledModel: false,
       );
     }
