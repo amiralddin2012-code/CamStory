@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/effects/effect_preset.dart';
@@ -65,11 +67,11 @@ abstract final class MediaService {
     if (isVideo) {
       await source.copy(destination.path);
     } else {
-      final rendered = StillImageRenderer.renderJpeg(
-        sourceBytes: await source.readAsBytes(),
-        effect: effect,
-        template: template,
-      );
+      final rendered = await compute(_renderStillImage, <String, Object>{
+        'bytes': await source.readAsBytes(),
+        'effectId': effect.id,
+        'templateId': template.id,
+      });
       await destination.writeAsBytes(rendered, flush: true);
     }
 
@@ -120,4 +122,18 @@ abstract final class MediaService {
     if (await index.exists()) await index.delete();
     await temporary.rename(index.path);
   }
+}
+
+
+Uint8List _renderStillImage(Map<String, Object> input) {
+  final templateId = input['templateId']! as String;
+  final template = TemplateCatalog.values.firstWhere(
+    (value) => value.id == templateId,
+    orElse: () => TemplateCatalog.clean,
+  );
+  return StillImageRenderer.renderJpeg(
+    sourceBytes: input['bytes']! as Uint8List,
+    effect: EffectCatalog.byId(input['effectId']! as String),
+    template: template,
+  );
 }
