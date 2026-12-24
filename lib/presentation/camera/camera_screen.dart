@@ -352,6 +352,7 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.activeEffect', preset.id);
     if (!mounted) return;
     setState(() => _activeEffect = preset);
+    if (_hapticsEnabled) await HapticFeedback.selectionClick();
   }
 
   Future<void> _selectCaptureTemplate(CaptureTemplate template) async {
@@ -359,6 +360,7 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.activeTemplate', template.id);
     if (!mounted) return;
     setState(() => _activeTemplate = template);
+    if (_hapticsEnabled) await HapticFeedback.selectionClick();
   }
 
   bool get _hasActiveFaceEffects =>
@@ -376,6 +378,7 @@ class _CameraScreenState extends State<CameraScreen>
       _skinMaskImage = null;
     });
     previousMask?.dispose();
+    if (_hapticsEnabled) await HapticFeedback.selectionClick();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
@@ -397,6 +400,7 @@ class _CameraScreenState extends State<CameraScreen>
       _skinMaskImage = null;
     });
     previousMask?.dispose();
+    if (_hapticsEnabled) await HapticFeedback.selectionClick();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
