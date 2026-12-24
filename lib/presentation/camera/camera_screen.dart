@@ -108,6 +108,8 @@ class _CameraScreenState extends State<CameraScreen>
       _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
+      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'natural');
+      _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
     });
     await _initializeCamera();
   }
@@ -134,6 +136,8 @@ class _CameraScreenState extends State<CameraScreen>
         prefs.getString('settings.audioEffect') ?? 'original',
       ).id;
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
+      _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'natural');
+      _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
@@ -307,6 +311,20 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setBool('settings.soundEffectsEnabled', enabled);
     if (!mounted) return;
     setState(() => _soundEffectsEnabled = enabled);
+  }
+
+  Future<void> _selectVisualEffect(EffectPreset preset) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.activeEffect', preset.id);
+    if (!mounted) return;
+    setState(() => _activeEffect = preset);
+  }
+
+  Future<void> _selectCaptureTemplate(CaptureTemplate template) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.activeTemplate', template.id);
+    if (!mounted) return;
+    setState(() => _activeTemplate = template);
   }
 
   Future<void> _saveEffectIntensity(double value) async {
@@ -736,7 +754,20 @@ class _CameraScreenState extends State<CameraScreen>
             children: EffectCatalog.values.map((p) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: ChoiceChip(label: Text(p.name), selected: _activeEffect.id == p.id,
-                onSelected: (_) => setState(() => _activeEffect = p), visualDensity: VisualDensity.compact),
+                onSelected: (_) => unawaited(_selectVisualEffect(p)), visualDensity: VisualDensity.compact),
+            )).toList(),
+          )),
+          if (!_isRecording) SizedBox(height: 34, child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: TemplateCatalog.values.map((template) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: ChoiceChip(
+                avatar: Icon(Icons.auto_awesome, size: 13, color: template.accent),
+                label: Text(template.name),
+                selected: _activeTemplate.id == template.id,
+                onSelected: (_) => unawaited(_selectCaptureTemplate(template)),
+                visualDensity: VisualDensity.compact,
+              ),
             )).toList(),
           )),
           if (!_isRecording && _activeEffect.id != EffectCatalog.neutral.id)
