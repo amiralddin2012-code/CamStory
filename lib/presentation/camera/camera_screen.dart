@@ -26,7 +26,6 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isFrontCamera = false;
   int _countdownValue = 0;
   Timer? _recordingTimer;
-  Timer? _countdownTimer;
   DateTime? _recordingStartTime;
   Duration _recordingDuration = Duration.zero;
   ResolutionPreset _resolution = ResolutionPreset.high;
@@ -43,7 +42,6 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _recordingTimer?.cancel();
-    _countdownTimer?.cancel();
     final controller = _controller;
     _controller = null;
     if (controller != null) {
