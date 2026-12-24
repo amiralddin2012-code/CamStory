@@ -510,6 +510,11 @@ class _CameraScreenState extends State<CameraScreen>
       if (safeId == 'off') _backgroundMaskImage = null;
     });
     previousMask?.dispose();
+    if (safeId == 'off') {
+      final oldService = _backgroundSegmentationService;
+      _backgroundSegmentationService = null;
+      if (oldService != null) await oldService.close();
+    }
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (_hasActiveLiveEffects) {
