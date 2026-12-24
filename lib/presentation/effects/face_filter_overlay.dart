@@ -119,13 +119,10 @@ class _FaceStickerPainter extends CustomPainter {
 
       switch (preset.id) {
         case 'puppy':
-          _emoji(canvas, preset.emoji, Offset(centerX, mainY), stickerSize);
-          _emoji(canvas, '🐽', Offset(centerX, top + height * 0.57), stickerSize * 0.38);
+          _drawAnimalMask(canvas, face, rect, cat: false);
           break;
         case 'cat':
-          _emoji(canvas, preset.emoji, Offset(centerX, mainY), stickerSize);
-          _emoji(canvas, '✨', Offset(rect.left, top + height * 0.25), stickerSize * 0.28);
-          _emoji(canvas, '✨', Offset(rect.right, top + height * 0.25), stickerSize * 0.28);
+          _drawAnimalMask(canvas, face, rect, cat: true);
           break;
         case 'crown':
           _emoji(canvas, preset.emoji, Offset(centerX, top - stickerSize * 0.48), stickerSize * 0.9);
@@ -158,6 +155,187 @@ class _FaceStickerPainter extends CustomPainter {
       }
     }
     canvas.restore();
+  }
+
+  void _drawAnimalMask(
+    Canvas canvas,
+    mp.Face face,
+    Rect faceRect, {
+    required bool cat,
+  }) {
+    final oval = face.getContour(mp.FaceContourType.face);
+    if (oval == null || oval.length < 10) {
+      _emoji(canvas, cat ? '🐱' : '🐶',
+          Offset(faceRect.center.dx, faceRect.top), faceRect.width * 0.48);
+      return;
+    }
+
+    final facePath = Path()..moveTo(oval.first.x, oval.first.y);
+    for (final point in oval.skip(1)) {
+      facePath.lineTo(point.x, point.y);
+    }
+    facePath.close();
+
+    final bounds = facePath.getBounds();
+    final fur = cat ? const Color(0xFFFFB8D7) : const Color(0xFFD9A66C);
+    canvas.drawPath(
+      facePath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            fur.withValues(alpha: 0.30),
+            (cat ? const Color(0xFFFFE6F1) : const Color(0xFFFFE4C1))
+                .withValues(alpha: 0.20),
+          ],
+        ).createShader(bounds),
+    );
+    canvas.drawPath(
+      facePath,
+      Paint()
+        ..color = fur.withValues(alpha: 0.92)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (bounds.width * 0.018).clamp(1.4, 3.2).toDouble(),
+    );
+
+    // Ears are positioned from the tracked face bounds, so they follow head
+    // translation, scale and rotation with the live landmark mesh.
+    final leftEar = Path()
+      ..moveTo(bounds.left + bounds.width * 0.12, bounds.top + bounds.height * 0.22);
+    final rightEar = Path()
+      ..moveTo(bounds.right - bounds.width * 0.12, bounds.top + bounds.height * 0.22);
+    if (cat) {
+      leftEar
+        ..lineTo(bounds.left + bounds.width * 0.13, bounds.top - bounds.height * 0.28)
+        ..quadraticBezierTo(
+          bounds.left + bounds.width * 0.26,
+          bounds.top - bounds.height * 0.16,
+          bounds.left + bounds.width * 0.39,
+          bounds.top + bounds.height * 0.14,
+        )
+        ..close();
+      rightEar
+        ..lineTo(bounds.right - bounds.width * 0.13, bounds.top - bounds.height * 0.28)
+        ..quadraticBezierTo(
+          bounds.right - bounds.width * 0.26,
+          bounds.top - bounds.height * 0.16,
+          bounds.right - bounds.width * 0.39,
+          bounds.top + bounds.height * 0.14,
+        )
+        ..close();
+    } else {
+      leftEar
+        ..cubicTo(
+          bounds.left - bounds.width * 0.26, bounds.top + bounds.height * 0.28,
+          bounds.left - bounds.width * 0.16, bounds.top + bounds.height * 0.74,
+          bounds.left + bounds.width * 0.20, bounds.top + bounds.height * 0.68,
+        )
+        ..quadraticBezierTo(
+          bounds.left + bounds.width * 0.28,
+          bounds.top + bounds.height * 0.42,
+          bounds.left + bounds.width * 0.36,
+          bounds.top + bounds.height * 0.18,
+        )
+        ..close();
+      rightEar
+        ..cubicTo(
+          bounds.right + bounds.width * 0.26, bounds.top + bounds.height * 0.28,
+          bounds.right + bounds.width * 0.16, bounds.top + bounds.height * 0.74,
+          bounds.right - bounds.width * 0.20, bounds.top + bounds.height * 0.68,
+        )
+        ..quadraticBezierTo(
+          bounds.right - bounds.width * 0.28,
+          bounds.top + bounds.height * 0.42,
+          bounds.right - bounds.width * 0.36,
+          bounds.top + bounds.height * 0.18,
+        )
+        ..close();
+    }
+    final earPaint = Paint()..color = fur.withValues(alpha: 0.94);
+    canvas.drawPath(leftEar, earPaint);
+    canvas.drawPath(rightEar, earPaint);
+
+    if (cat) {
+      final inner = Paint()..color = const Color(0xFFFF6FAD).withValues(alpha: 0.70);
+      final leftInner = Path()
+        ..moveTo(bounds.left + bounds.width * 0.18, bounds.top + bounds.height * 0.08)
+        ..lineTo(bounds.left + bounds.width * 0.19, bounds.top - bounds.height * 0.17)
+        ..lineTo(bounds.left + bounds.width * 0.33, bounds.top + bounds.height * 0.13)
+        ..close();
+      final rightInner = Path()
+        ..moveTo(bounds.right - bounds.width * 0.18, bounds.top + bounds.height * 0.08)
+        ..lineTo(bounds.right - bounds.width * 0.19, bounds.top - bounds.height * 0.17)
+        ..lineTo(bounds.right - bounds.width * 0.33, bounds.top + bounds.height * 0.13)
+        ..close();
+      canvas.drawPath(leftInner, inner);
+      canvas.drawPath(rightInner, inner);
+    }
+
+    for (final eyeType in [
+      mp.FaceContourType.leftEye,
+      mp.FaceContourType.rightEye,
+    ]) {
+      final eye = face.getContour(eyeType);
+      if (eye == null || eye.length < 6) continue;
+      final eyePath = _closedPath(eye);
+      canvas.drawPath(
+        eyePath,
+        Paint()..color = Colors.white.withValues(alpha: cat ? 0.32 : 0.24),
+      );
+      canvas.drawPath(
+        eyePath,
+        Paint()
+          ..color = (cat ? const Color(0xFF7D4262) : const Color(0xFF68472E))
+              .withValues(alpha: 0.66)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (bounds.width * 0.009).clamp(0.8, 1.8).toDouble(),
+      );
+    }
+
+    final nose = face.getContour(mp.FaceContourType.noseBottom);
+    if (nose != null && nose.length >= 3) {
+      final center = nose[nose.length ~/ 2];
+      final noseColor = cat ? const Color(0xFFFF78B7) : const Color(0xFF50352A);
+      final nosePath = Path()
+        ..moveTo(center.x, center.y - bounds.height * 0.012)
+        ..lineTo(center.x - bounds.width * 0.035, center.y + bounds.height * 0.018)
+        ..quadraticBezierTo(
+          center.x,
+          center.y + bounds.height * 0.055,
+          center.x + bounds.width * 0.035,
+          center.y + bounds.height * 0.018,
+        )
+        ..close();
+      canvas.drawPath(nosePath, Paint()..color = noseColor.withValues(alpha: 0.92));
+      if (cat) {
+        final whiskerPaint = Paint()
+          ..color = const Color(0xFF8C5A72).withValues(alpha: 0.82)
+          ..strokeWidth = (bounds.width * 0.008).clamp(0.8, 1.5).toDouble()
+          ..strokeCap = StrokeCap.round;
+        for (final direction in [-1.0, 1.0]) {
+          for (var i = 0; i < 2; i++) {
+            final y = center.y + bounds.height * (0.035 + i * 0.045);
+            canvas.drawLine(
+              Offset(center.x + direction * bounds.width * 0.05, y),
+              Offset(center.x + direction * bounds.width * 0.30, y - bounds.height * 0.035 * (i == 0 ? 1 : -1)),
+              whiskerPaint,
+            );
+          }
+        }
+      } else {
+        final muzzlePaint = Paint()
+          ..color = const Color(0xFFFFE9D1).withValues(alpha: 0.68);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(center.x, center.y + bounds.height * 0.085),
+            width: bounds.width * 0.32,
+            height: bounds.height * 0.20,
+          ),
+          muzzlePaint,
+        );
+      }
+    }
   }
 
   void _drawFacialFeature(Canvas canvas, mp.Face face, Rect faceRect) {
