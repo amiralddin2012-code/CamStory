@@ -59,7 +59,7 @@ s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.ca
 s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 28", s)
 s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", s)
 s = re.sub(
-    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
+    r'ndk\s*\{[^}]*abiFilters[^}]*\}',
     "ndk { abiFilters.clear(); abiFilters.add('arm64-v8a') }",
     s,
     count=1,
