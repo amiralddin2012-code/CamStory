@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="${1:-.}"
+PROJECT_DIR="\${1:-.}"
 if [[ "$PROJECT_DIR" != "." ]]; then
   echo "Run this script from the CamStory repository root." >&2
   exit 2
@@ -29,12 +29,12 @@ from pathlib import Path
 import re
 p = Path("android/app/build.gradle.kts")
 s = p.read_text()
-s = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
-s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
-s = re.sub(r'minSdk\\s*=\\s*flutter\\.minSdkVersion', 'minSdk = 28', s)
-s = re.sub(r'targetSdk\\s*=\\s*flutter\\.targetSdkVersion', 'targetSdk = 35', s)
+s = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
+s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
+s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 28', s)
+s = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 35', s)
 if "abiFilters" not in s:
-    s = s.replace("versionName = flutter.versionName", 'versionName = flutter.versionName\\n        ndk { abiFilters += listOf("arm64-v8a") }')
+    s = s.replace("versionName = flutter.versionName", 'versionName = flutter.versionName\n        ndk { abiFilters += listOf("arm64-v8a") }')
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -43,12 +43,12 @@ from pathlib import Path
 import re
 p = Path("android/app/build.gradle")
 s = p.read_text()
-s = re.sub(r"namespace\\s+['\\"][^'\\"]+['\\"]", "namespace 'app.camstory.camera'", s, count=1)
-s = re.sub(r"applicationId\\s+['\\"][^'\\"]+['\\"]", "applicationId 'app.camstory.camera'", s, count=1)
-s = re.sub(r"minSdkVersion\\s+flutter\\.minSdkVersion", "minSdkVersion 28", s)
-s = re.sub(r"targetSdkVersion\\s+flutter\\.targetSdkVersion", "targetSdkVersion 35", s)
+s = re.sub(r"namespace\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
+s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
+s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 28", s)
+s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", s)
 if "abiFilters" not in s:
-    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\\n        ndk { abiFilters 'arm64-v8a' }")
+    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }")
 p.write_text(s)
 PY
 fi
@@ -78,7 +78,7 @@ permissions = [
 ]
 for item in permissions:
     if item not in s:
-        s = s.replace("<application", item + "\\n    <application", 1)
+        s = s.replace("<application", item + "\n    <application", 1)
 features = [
     '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
     '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
@@ -86,7 +86,7 @@ features = [
 for item in features:
     if item not in s:
         marker = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
-        s = s.replace(marker, marker + "\\n" + item, 1)
+        s = s.replace(marker, marker + "\n" + item, 1)
 p.write_text(s)
 PY
 fi
@@ -100,7 +100,7 @@ p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
 s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;", s)
 if "ARCHS = arm64;" not in s:
-    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\\n\\t\\t\\t\\tARCHS = arm64;")
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n\t\t\t\tARCHS = arm64;")
 p.write_text(s)
 PY
 fi
