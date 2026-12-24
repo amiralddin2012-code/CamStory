@@ -65,7 +65,10 @@ internal object AudioVideoProcessor {
             val inputMime = inputFormat.getString(MediaFormat.KEY_MIME)
                 ?: throw IllegalStateException("Audio MIME type is missing.")
             val sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            val channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+            val channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            require(channels in 1..2) {
+                "This audio preset currently supports mono or stereo source tracks."
+            }
 
             decoder = MediaCodec.createDecoderByType(inputMime)
             decoder.configure(inputFormat, null, null, 0)
