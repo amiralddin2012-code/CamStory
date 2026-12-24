@@ -17,6 +17,7 @@ concurrency:
 jobs:
   analyze-test-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       # Download the exact workflow commit through GitHub's archive API.
       - name: Download source archive
