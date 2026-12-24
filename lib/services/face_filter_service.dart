@@ -223,7 +223,6 @@ class FaceFilterService {
     }
   }
 }
-}
 
 Uint8List _buildFaceSkinMaskPixels(Map<String, Object> input) {
   final width = input['width']! as int;
