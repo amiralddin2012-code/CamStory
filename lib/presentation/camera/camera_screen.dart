@@ -47,6 +47,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _showGrid = true;
   bool _hapticsEnabled = true;
   bool _saveOriginal = false;
+  int _photoQuality = 92;
 
   @override
   void initState() {
@@ -92,6 +93,7 @@ class _CameraScreenState extends State<CameraScreen>
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
+      _photoQuality = switch (prefs.getString('settings.photoQuality') ?? 'الأعلى المتاح') { 'عالية' => 84, 'متوسطة' => 72, _ => 94 };
     });
     await _initializeCamera();
   }
@@ -111,6 +113,7 @@ class _CameraScreenState extends State<CameraScreen>
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
+      _photoQuality = switch (prefs.getString('settings.photoQuality') ?? 'الأعلى المتاح') { 'عالية' => 84, 'متوسطة' => 72, _ => 94 };
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
@@ -275,6 +278,7 @@ class _CameraScreenState extends State<CameraScreen>
         effect: _activeEffect,
         template: _activeTemplate,
         preserveOriginal: _saveOriginal,
+        imageQuality: _photoQuality,
       );
       if (_hapticsEnabled) await HapticFeedback.mediumImpact();
       _showSnack('Photo saved to CamStory Library');
@@ -547,7 +551,7 @@ class _CameraGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.28)
+      ..color = Colors.white.withOpacity(0.28)
       ..strokeWidth = 0.7;
     for (var i = 1; i < 3; i++) {
       final x = size.width * i / 3;
