@@ -57,6 +57,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _recordVideoAudioEnabled = true;
   bool _soundEffectsEnabled = false;
   String _selectedAudioEffectId = 'original';
+  double _effectIntensity = 1.0;
 
   @override
   void initState() {
@@ -106,6 +107,7 @@ class _CameraScreenState extends State<CameraScreen>
       _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
       _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
+      _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
     });
     await _initializeCamera();
   }
@@ -131,6 +133,7 @@ class _CameraScreenState extends State<CameraScreen>
       _selectedAudioEffectId = AudioEffectCatalog.byId(
         prefs.getString('settings.audioEffect') ?? 'original',
       ).id;
+      _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
     });
     if (nextResolution != _resolution) {
       _resolution = nextResolution;
@@ -304,6 +307,11 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setBool('settings.soundEffectsEnabled', enabled);
     if (!mounted) return;
     setState(() => _soundEffectsEnabled = enabled);
+  }
+
+  Future<void> _saveEffectIntensity(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('settings.effectIntensity', value.clamp(0.0, 1.0).toDouble());
   }
 
   Future<void> _selectAudioEffect(String effectId) async {
@@ -505,6 +513,7 @@ class _CameraScreenState extends State<CameraScreen>
         template: _activeTemplate,
         preserveOriginal: _saveOriginal,
         imageQuality: _photoQuality,
+        effectIntensity: _effectIntensity,
       );
       if (_hapticsEnabled) await HapticFeedback.mediumImpact();
       _showSnack('Photo saved to CamStory Library');
@@ -661,7 +670,7 @@ class _CameraScreenState extends State<CameraScreen>
                     height: width / sensorRatio,
                     child: TemplateOverlay(
                       template: _activeTemplate,
-                      child: EffectFilter(preset: _activeEffect, child: CameraPreview(controller)),
+                      child: EffectFilter(preset: _activeEffect, intensity: _effectIntensity, child: CameraPreview(controller)),
                     ),
                   ),
                 ),
@@ -730,6 +739,25 @@ class _CameraScreenState extends State<CameraScreen>
                 onSelected: (_) => setState(() => _activeEffect = p), visualDensity: VisualDensity.compact),
             )).toList(),
           )),
+          if (!_isRecording && _activeEffect.id != EffectCatalog.neutral.id)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(children: [
+                const SizedBox(width: 54, child: Text('شدة الفلتر', style: TextStyle(color: Colors.white70, fontSize: 10))),
+                Expanded(child: Slider(
+                  value: _effectIntensity,
+                  min: 0,
+                  max: 1,
+                  divisions: 20,
+                  label: '${(_effectIntensity * 100).round()}%',
+                  onChanged: (value) => setState(() => _effectIntensity = value),
+                  onChangeEnd: (value) => unawaited(_saveEffectIntensity(value)),
+                  activeColor: const Color(0xFF9B7BFF),
+                  inactiveColor: Colors.white24,
+                )),
+                SizedBox(width: 34, child: Text('${(_effectIntensity * 100).round()}%', style: const TextStyle(color: Colors.white, fontSize: 10))),
+              ]),
+            ),
           if (!_isRecording) ResolutionSelector(current: _resolution, onChanged: (v) => unawaited(_changeResolution(v))),
           const SizedBox(height: 4),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
