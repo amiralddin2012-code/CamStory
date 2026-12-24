@@ -160,7 +160,7 @@ from pathlib import Path
 import re
 p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
-s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;", s)
+s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;", s)
 if "ARCHS = arm64;" not in s:
     s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.0;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;\n\t\t\t\tARCHS = arm64;")
 p.write_text(s)
