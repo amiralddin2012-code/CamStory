@@ -43,6 +43,8 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isRecording = false;
   bool _isCapturing = false;
   bool _isFrontCamera = false;
+  bool _selfieFlashEnabled = false;
+  String _selfieFlashColorId = 'white';
   int _countdownValue = 0;
   Timer? _recordingTimer;
   DateTime? _recordingStartTime;
@@ -123,6 +125,10 @@ class _CameraScreenState extends State<CameraScreen>
     };
     setState(() {
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
+      _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
+      _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
+      _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
+      _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
@@ -388,6 +394,82 @@ class _CameraScreenState extends State<CameraScreen>
     if (!mounted) return;
     setState(() => _activeTemplate = template);
     await _playSelectionFeedback();
+  }
+
+  static String _validSelfieFlashColor(String? value) =>
+      const {'white', 'yellow', 'blue', 'cyan', 'rainbow'}.contains(value)
+          ? value!
+          : 'white';
+
+  Color get _selfieFlashColor => switch (_selfieFlashColorId) {
+    'yellow' => const Color(0xFFFFD76A),
+    'blue' => const Color(0xFF69A9FF),
+    'cyan' => const Color(0xFF62F3F2),
+    _ => Colors.white,
+  };
+
+  Future<void> _setSelfieFlash(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('settings.selfieFlashEnabled', enabled);
+    if (!mounted) return;
+    setState(() => _selfieFlashEnabled = enabled);
+  }
+
+  Future<void> _setSelfieFlashColor(String colorId) async {
+    final safeColor = _validSelfieFlashColor(colorId);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.selfieFlashColor', safeColor);
+    if (!mounted) return;
+    setState(() => _selfieFlashColorId = safeColor);
+    await _playSelectionFeedback();
+  }
+
+  Widget _buildSelfieFlashControls() {
+    if (!_isFrontCamera) return const SizedBox.shrink();
+    const options = <(String, String, Color)>[
+      ('white', 'أبيض', Colors.white),
+      ('yellow', 'أصفر', Color(0xFFFFD76A)),
+      ('blue', 'أزرق', Color(0xFF69A9FF)),
+      ('cyan', 'سماوي', Color(0xFF62F3F2)),
+      ('rainbow', 'سناب', Color(0xFFB68CFF)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          value: _selfieFlashEnabled,
+          title: const Text('فلاش السيلفي المحيطي', style: TextStyle(color: Colors.white, fontSize: 12)),
+          subtitle: const Text('إضاءة شاشة حول نافذة المعاينة الأمامية', style: TextStyle(color: Colors.white54, fontSize: 10)),
+          onChanged: _isRecording || _isCapturing ? null : (value) => unawaited(_setSelfieFlash(value)),
+        ),
+        if (_selfieFlashEnabled)
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: options.map((option) => ChoiceChip(
+              avatar: CircleAvatar(
+                radius: 7,
+                backgroundColor: option.$3,
+                child: option.$1 == 'rainbow'
+                    ? const Icon(Icons.auto_awesome, size: 10, color: Colors.white)
+                    : null,
+              ),
+              label: Text(option.$2),
+              selected: _selfieFlashColorId == option.$1,
+              onSelected: _isRecording || _isCapturing
+                  ? null
+                  : (_) => unawaited(_setSelfieFlashColor(option.$1)),
+              visualDensity: VisualDensity.compact,
+              labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+              backgroundColor: const Color(0xFF20232D),
+              selectedColor: const Color(0xFF6846D9),
+              side: BorderSide.none,
+            )).toList(),
+          ),
+      ],
+    );
   }
 
   bool get _hasActiveFaceEffects =>
@@ -964,11 +1046,26 @@ class _CameraScreenState extends State<CameraScreen>
         final previewHeight = previewSize == null
             ? constraints.maxHeight
             : (isPortrait ? previewSize.width : previewSize.height);
+        final flashActive = _isFrontCamera && _selfieFlashEnabled;
+        final flashDecoration = _selfieFlashColorId == 'rainbow'
+            ? const BoxDecoration(
+                gradient: LinearGradient(colors: [Color(0xFFFF5D8F), Color(0xFFFFD166), Color(0xFF62E6C8), Color(0xFF68A9FF), Color(0xFFB68CFF)]),
+                borderRadius: BorderRadius.all(Radius.circular(22)),
+                boxShadow: [BoxShadow(color: Color(0x88B68CFF), blurRadius: 24, spreadRadius: 2)],
+              )
+            : BoxDecoration(
+                color: _selfieFlashColor,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [BoxShadow(color: _selfieFlashColor.withValues(alpha: 0.72), blurRadius: 24, spreadRadius: 2)],
+              );
         return AspectRatio(
           aspectRatio: _aspectRatio,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Stack(fit: StackFit.expand, children: [
+          child: Container(
+            padding: EdgeInsets.all(flashActive ? 5 : 0),
+            decoration: flashActive ? flashDecoration : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(flashActive ? 17 : 18),
+              child: Stack(fit: StackFit.expand, children: [
               ColoredBox(
                 color: const Color(0xFF090A0E),
                 child: FittedBox(
@@ -1007,6 +1104,7 @@ class _CameraScreenState extends State<CameraScreen>
                   child: Padding(padding: EdgeInsets.all(12), child: Text('وضع البانوراما قيد التطوير')),
                 )),
             ]),
+            ),
           ),
         );
       }))),
@@ -1035,19 +1133,23 @@ class _CameraScreenState extends State<CameraScreen>
           _choiceRow('الأبعاد', const [
             ('9:16', '9:16'), ('16:9', '16:9'), ('4:3', '4:3'), ('1:1', '1:1'), ('3:2', '3:2'),
           ], _ratioLabel, (value) {
-            final portrait = MediaQuery.of(context).orientation == Orientation.portrait;
+            // Ratios describe the actual preview frame, not the phone
+            // orientation. Previously 16:9 was converted to 9:16 in portrait,
+            // making both choices render identically.
             setState(() {
               _hasManualAspectRatio = true;
               _aspectRatio = switch (value) {
-                '16:9' => portrait ? 9 / 16 : 16 / 9,
-                '4:3' => portrait ? 3 / 4 : 4 / 3,
+                '9:16' => 9 / 16,
+                '16:9' => 16 / 9,
+                '4:3' => 4 / 3,
                 '1:1' => 1.0,
-                '3:2' => portrait ? 2 / 3 : 3 / 2,
-                _ => portrait ? 9 / 16 : 16 / 9,
+                '3:2' => 3 / 2,
+                _ => 9 / 16,
               };
             });
           }),
           _buildZoomControls(),
+          _buildSelfieFlashControls(),
           _buildFaceFilterPicker(),
           _buildSkinTonePicker(),
           if (_hasActiveFaceEffects)
@@ -1120,10 +1222,10 @@ class _CameraScreenState extends State<CameraScreen>
     bool near(double value) => (_aspectRatio - value).abs() < 0.015;
     if (near(9 / 16)) return '9:16';
     if (near(16 / 9)) return '16:9';
-    if (near(3 / 4) || near(4 / 3)) return '4:3';
+    if (near(4 / 3)) return '4:3';
     if (near(1.0)) return '1:1';
-    if (near(2 / 3) || near(3 / 2)) return '3:2';
-    return '4:3';
+    if (near(3 / 2)) return '3:2';
+    return '9:16';
   }
 
   Widget _choiceRow(String label, List<(String, String)> values, String selected, ValueChanged<String> onSelected) {
