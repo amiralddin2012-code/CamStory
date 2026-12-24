@@ -3,6 +3,10 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/effects/effect_preset.dart';
+import '../core/effects/still_image_renderer.dart';
+import '../core/templates/capture_template.dart';
+
 class MediaItem {
   const MediaItem({
     required this.path,
@@ -45,6 +49,8 @@ abstract final class MediaService {
   static Future<MediaItem> importCapture(
     String sourcePath, {
     required bool isVideo,
+    EffectPreset effect = EffectCatalog.neutral,
+    CaptureTemplate template = TemplateCatalog.clean,
   }) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
@@ -56,7 +62,16 @@ abstract final class MediaService {
     final prefix = isVideo ? 'VID' : 'IMG';
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final destination = File('${directory.path}/${prefix}_$stamp.$extension');
-    await source.copy(destination.path);
+    if (isVideo) {
+      await source.copy(destination.path);
+    } else {
+      final rendered = StillImageRenderer.renderJpeg(
+        sourceBytes: await source.readAsBytes(),
+        effect: effect,
+        template: template,
+      );
+      await destination.writeAsBytes(rendered, flush: true);
+    }
 
     final item = MediaItem(
       path: destination.path,
