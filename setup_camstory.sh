@@ -155,9 +155,9 @@ from pathlib import Path
 import re
 p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
-s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;", s)
+s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;", s)
 if "ARCHS = arm64;" not in s:
-    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 13.0;", "IPHONEOS_DEPLOYMENT_TARGET = 13.0;\n\t\t\t\tARCHS = arm64;")
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.0;", "IPHONEOS_DEPLOYMENT_TARGET = 15.0;\n\t\t\t\tARCHS = arm64;")
 p.write_text(s)
 PY
 fi
@@ -221,4 +221,4 @@ fi
 
 echo "Resolving Flutter dependencies..."
 flutter pub get
-echo "CamStory setup completed."
+# Bundle the Apache-2.0 MediaPipe multiclass model so skin segmentation works offline.\necho "Bundling the MediaPipe face-skin segmentation model..."\ndart run face_detection_tflite:download_models --models selfie_multiclass.tflite\necho "CamStory setup completed."
