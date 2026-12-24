@@ -215,7 +215,12 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _isCapturing = true);
     try {
       final file = await controller.takePicture();
-      await MediaService.importCapture(file.path, isVideo: false);
+      await MediaService.importCapture(
+        file.path,
+        isVideo: false,
+        effect: _activeEffect,
+        template: _activeTemplate,
+      );
       _showSnack('Photo saved to CamStory Library');
     } catch (error) {
       _showSnack('Photo capture failed: $error');
