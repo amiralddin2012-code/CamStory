@@ -34,10 +34,6 @@ abstract final class AppTheme {
         elevation: 0,
         foregroundColor: textPrimary,
       ),
-      cardTheme: CardThemeData(
-        color: bgSecondary,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
