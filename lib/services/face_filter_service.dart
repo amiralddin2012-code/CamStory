@@ -3,9 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
-import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
-import 'package:flutter_litert/flutter_litert.dart'
-    show detectionSize, prepareCameraFrameFromImage, rotationForFrame;
+import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 
 class FaceDetectionFrame {
   const FaceDetectionFrame({
