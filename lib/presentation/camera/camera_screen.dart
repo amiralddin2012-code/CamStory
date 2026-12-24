@@ -54,20 +54,36 @@ class _CameraScreenState extends State<CameraScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      _recordingTimer?.cancel();
-      final oldController = _controller;
-      _controller = null;
-      if (mounted) {
-        setState(() {
-          _isRecording = false;
-          _isInitializing = true;
-        });
-      }
-      if (oldController != null) {
-        unawaited(oldController.dispose());
-      }
+      unawaited(_releaseCameraForLifecycle());
     } else if (state == AppLifecycleState.resumed) {
       unawaited(_initializeCamera());
+    }
+  }
+
+  Future<void> _releaseCameraForLifecycle() async {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    final oldController = _controller;
+    _controller = null;
+
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+        _recordingStartTime = null;
+        _recordingDuration = Duration.zero;
+        _isInitializing = true;
+      });
+    }
+
+    if (oldController == null) return;
+    try {
+      if (oldController.value.isRecordingVideo) {
+        await oldController.stopVideoRecording();
+      }
+    } catch (_) {
+      // The camera may already have stopped while the app entered background.
+    } finally {
+      await oldController.dispose();
     }
   }
 
