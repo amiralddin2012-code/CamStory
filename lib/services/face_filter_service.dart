@@ -90,7 +90,7 @@ class FaceFilterService {
           if (jpeg != null) {
             final segmenter = await (_segmenterFuture ??=
                 mp.SelfieSegmentation.create(
-              config: const mp.SegmentationConfig(
+              config: mp.SegmentationConfig(
                 model: mp.SegmentationModel.multiclass,
               ),
             ));
