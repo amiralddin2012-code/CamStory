@@ -76,6 +76,30 @@ abstract final class TemplateCatalog {
     accent: Color(0xFFE5E7EB),
   );
 
+  static const birthday = CaptureTemplate(
+    id: 'birthday',
+    name: 'Birthday',
+    headline: 'HAPPY DAY',
+    caption: 'MAKE A WISH',
+    accent: Color(0xFFFFC1E3),
+  );
+
+  static const foodie = CaptureTemplate(
+    id: 'foodie',
+    name: 'Foodie',
+    headline: 'GOOD TASTE',
+    caption: 'SERVED WITH LOVE',
+    accent: Color(0xFFFFB36B),
+  );
+
+  static const event = CaptureTemplate(
+    id: 'event',
+    name: 'Event',
+    headline: 'THE MOMENT',
+    caption: 'A DAY TO REMEMBER',
+    accent: Color(0xFF9AD7FF),
+  );
+
   static const values = <CaptureTemplate>[
     clean, memory, story, night, social, travel, minimal,
   ];
