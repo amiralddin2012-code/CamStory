@@ -37,7 +37,7 @@ class FaceFilterService {
         );
 
   final FaceDetector _detector;
-  Future<mp.SelfieSegmentation>? _segmenterFuture;
+  Future<mp.FaceDetector>? _segmenterFuture;
   bool _processing = false;
   bool _closed = false;
 
@@ -89,12 +89,13 @@ class FaceFilterService {
           final jpeg = _cameraFrameToJpeg(image, rotationDegrees);
           if (jpeg != null) {
             final segmenter = await (_segmenterFuture ??=
-                mp.SelfieSegmentation.create(
-              config: mp.SegmentationConfig(
+                mp.FaceDetector.create(
+              withSegmentation: true,
+              segmentationConfig: mp.SegmentationConfig(
                 model: mp.SegmentationModel.multiclass,
               ),
             ));
-            final result = await segmenter.callFromBytes(jpeg);
+            final result = await segmenter.getSegmentationMask(jpeg);
             if (result is mp.MulticlassSegmentationMask) {
               skinMask = await _makeAlphaMask(
                 result.faceSkinMask,
@@ -200,7 +201,7 @@ class FaceFilterService {
     final segmenterFuture = _segmenterFuture;
     if (segmenterFuture != null) {
       final segmenter = await segmenterFuture;
-      segmenter.dispose();
+      await segmenter.dispose();
     }
   }
 }
