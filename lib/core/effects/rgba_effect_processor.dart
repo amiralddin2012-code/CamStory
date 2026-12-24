@@ -56,5 +56,5 @@ abstract final class RgbaEffectProcessor {
     return output;
   }
 
-  static int _channel(double value) => value.round().clamp(0, 255);
+  static int _channel(double value) => value.round().clamp(0, 255).toInt();
 }
