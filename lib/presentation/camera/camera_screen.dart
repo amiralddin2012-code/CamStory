@@ -16,6 +16,7 @@ import '../../core/effects/effect_preset.dart';
 import '../effects/effect_filter.dart';
 import '../../core/templates/capture_template.dart';
 import '../../core/camera/zoom_presets.dart';
+import '../../core/audio/audio_effect_catalog.dart';
 import '../templates/template_overlay.dart';
 import '../settings/settings_screen.dart';
 
@@ -53,6 +54,9 @@ class _CameraScreenState extends State<CameraScreen>
   bool _hapticsEnabled = true;
   bool _saveOriginal = false;
   int _photoQuality = 92;
+  bool _recordVideoAudioEnabled = true;
+  bool _soundEffectsEnabled = false;
+  String _selectedAudioEffectId = 'original';
 
   @override
   void initState() {
@@ -99,6 +103,12 @@ class _CameraScreenState extends State<CameraScreen>
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
       _photoQuality = switch (prefs.getString('settings.photoQuality') ?? 'الأعلى المتاح') { 'عالية' => 84, 'متوسطة' => 72, _ => 94 };
+      _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
+      _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
+      _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
+      _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
+      _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
+      _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
     });
     await _initializeCamera();
   }
@@ -169,10 +179,14 @@ class _CameraScreenState extends State<CameraScreen>
         return;
       }
 
-      final microphoneStatus = await Permission.microphone.request();
-      if (!microphoneStatus.isGranted) {
-        _setError('Microphone permission denied. Enable it to record audio.');
-        return;
+      if (_recordVideoAudioEnabled) {
+        final microphoneStatus = await Permission.microphone.request();
+        if (!microphoneStatus.isGranted) {
+          _recordVideoAudioEnabled = false;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('settings.videoAudioEnabled', false);
+          if (mounted) _showSnack('تم تشغيل الكاميرا بصمت لأن إذن الميكروفون غير متاح.');
+        }
       }
 
       _cameras = await availableCameras();
@@ -190,7 +204,7 @@ class _CameraScreenState extends State<CameraScreen>
       candidate = CameraController(
         camera,
         _resolution,
-        enableAudio: true,
+        enableAudio: _recordVideoAudioEnabled,
       );
       await candidate.initialize();
       var minZoom = 1.0;
@@ -264,6 +278,105 @@ class _CameraScreenState extends State<CameraScreen>
     _controller = null;
     if (old != null) await old.dispose();
     if (mounted) await _initializeCamera();
+  }
+
+  Future<void> _setVideoAudioEnabled(bool enabled) async {
+    if (_isRecording || _isCapturing || enabled == _recordVideoAudioEnabled) return;
+    if (enabled) {
+      final status = await Permission.microphone.request();
+      if (!status.isGranted) {
+        _showSnack('يلزم السماح باستخدام الميكروفون لتسجيل صوت الفيديو.');
+        return;
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('settings.videoAudioEnabled', enabled);
+    if (!mounted) return;
+    setState(() => _recordVideoAudioEnabled = enabled);
+    await _replaceCamera();
+  }
+
+  Future<void> _setSoundEffectsEnabled(bool enabled) async {
+    if (_isRecording || _isCapturing) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('settings.soundEffectsEnabled', enabled);
+    if (!mounted) return;
+    setState(() => _soundEffectsEnabled = enabled);
+  }
+
+  Future<void> _selectAudioEffect(String effectId) async {
+    final preset = AudioEffectCatalog.byId(effectId);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.audioEffect', preset.id);
+    if (!mounted) return;
+    setState(() => _selectedAudioEffectId = preset.id);
+  }
+
+  Widget _buildAudioOptions() {
+    final selectedEffect = AudioEffectCatalog.byId(_selectedAudioEffectId);
+    return Theme(
+      data: Theme.of(context).copyWith(
+        dividerColor: Colors.white12,
+        unselectedWidgetColor: Colors.white70,
+      ),
+      child: ExpansionTile(
+        dense: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        leading: const Icon(Icons.graphic_eq_rounded, color: Colors.white70, size: 19),
+        title: const Text('الصوت والمؤثرات', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          'صوت الفيديو: ${_recordVideoAudioEnabled ? 'تشغيل' : 'إيقاف'} • المؤثرات: ${_soundEffectsEnabled ? 'تشغيل' : 'إيقاف'}',
+          style: const TextStyle(color: Colors.white54, fontSize: 10),
+        ),
+        children: [
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _recordVideoAudioEnabled,
+            title: const Text('صوت الفيديو', style: TextStyle(color: Colors.white, fontSize: 12)),
+            subtitle: const Text('تشغيل أو كتم صوت الميكروفون في تسجيل الفيديو', style: TextStyle(color: Colors.white54, fontSize: 10)),
+            onChanged: _isRecording || _isCapturing ? null : (value) => unawaited(_setVideoAudioEnabled(value)),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _soundEffectsEnabled,
+            title: const Text('المؤثرات الصوتية', style: TextStyle(color: Colors.white, fontSize: 12)),
+            subtitle: const Text('تفعيل اختيار مؤثر صوتي للتسجيل', style: TextStyle(color: Colors.white54, fontSize: 10)),
+            onChanged: _isRecording || _isCapturing ? null : (value) => unawaited(_setSoundEffectsEnabled(value)),
+          ),
+          if (_soundEffectsEnabled) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text('اختيار المؤثر الصوتي', style: TextStyle(color: Colors.white70, fontSize: 11)),
+            ),
+            Wrap(
+              spacing: 5,
+              runSpacing: 2,
+              children: AudioEffectCatalog.values.map((effect) => ChoiceChip(
+                label: Text(effect.name),
+                selected: selectedEffect.id == effect.id,
+                onSelected: _isRecording || _isCapturing ? null : (_) => unawaited(_selectAudioEffect(effect.id)),
+                visualDensity: VisualDensity.compact,
+                labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+                backgroundColor: const Color(0xFF20232D),
+                selectedColor: const Color(0xFF6846D9),
+                side: BorderSide.none,
+              )).toList(),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 5),
+              child: Text(
+                'محرك معالجة الصوت الخام قيد التجهيز؛ اختيار المؤثر يُحفظ الآن، لكنه لن يغيّر الصوت داخل ملف الفيديو حتى اكتمال دمج المعالجة مع التصدير.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.amberAccent, fontSize: 10),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _applyZoom(double requestedZoom) async {
@@ -594,6 +707,7 @@ class _CameraScreenState extends State<CameraScreen>
             });
           }),
           _buildZoomControls(),
+          _buildAudioOptions(),
           const Padding(
             padding: EdgeInsets.only(top: 2, bottom: 4),
             child: Text('النسبة تضبط إطار المعاينة حالياً؛ قص الفيديو النهائي بهذه الأبعاد يحتاج محرك تصدير فيديو.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10)),
