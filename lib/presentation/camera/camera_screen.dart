@@ -419,7 +419,7 @@ class _CameraScreenState extends State<CameraScreen>
       _skinMaskImage = null;
     });
     previousMask?.dispose();
-    if (_hapticsEnabled) await HapticFeedback.selectionClick();
+    await _playSelectionFeedback();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
