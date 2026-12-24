@@ -54,6 +54,7 @@ abstract final class MediaService {
     EffectPreset effect = EffectCatalog.neutral,
     CaptureTemplate template = TemplateCatalog.clean,
     bool preserveOriginal = false,
+    int imageQuality = 92,
   }) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
@@ -78,6 +79,7 @@ abstract final class MediaService {
         'bytes': await source.readAsBytes(),
         'effectId': effect.id,
         'templateId': template.id,
+        'quality': imageQuality,
       });
       await destination.writeAsBytes(rendered, flush: true);
     }
@@ -142,5 +144,6 @@ Uint8List _renderStillImage(Map<String, Object> input) {
     sourceBytes: input['bytes']! as Uint8List,
     effect: EffectCatalog.byId(input['effectId']! as String),
     template: template,
+    quality: input['quality']! as int,
   );
 }
