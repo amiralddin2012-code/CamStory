@@ -55,7 +55,7 @@ class AudioEffectProcessor {
     required double wet,
     required double feedback,
   }) {
-    final delayFrames = math.max(1, sampleRate * delayMilliseconds ~/ 1000);
+    final delayFrames = math.max(1, sampleRate * delayMilliseconds ~/ 1000).toInt();
     final delaySamples = delayFrames * channels;
     final ring = List<double>.filled(delaySamples, 0);
     for (var i = 0; i < input.length; i++) {
@@ -95,6 +95,6 @@ class AudioEffectProcessor {
   }
 
   static int _toPcm16(double value) {
-    return value.round().clamp(-32768, 32767);
+    return value.round().clamp(-32768, 32767).toInt();
   }
 }
