@@ -6,7 +6,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../presentation/gallery/gallery_screen.dart';
-import '../../presentation/review/review_screen.dart';
 import '../../presentation/settings/settings_screen.dart';
 import '../../services/media_service.dart';
 
