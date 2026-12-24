@@ -127,8 +127,6 @@ class _CameraScreenState extends State<CameraScreen>
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
       _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
-      _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
-      _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
@@ -158,6 +156,8 @@ class _CameraScreenState extends State<CameraScreen>
     };
     setState(() {
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
+      _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
+      _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
