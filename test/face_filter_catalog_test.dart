@@ -12,6 +12,15 @@ void main() {
       expect(ids.toSet(), hasLength(ids.length));
     });
 
+    test('includes eye color, eye size, nose and lip enhancement effects', () {
+      final ids = FaceFilterCatalog.values.map((preset) => preset.id).toSet();
+      expect(ids, containsAll([
+        'eyes_blue', 'eyes_green', 'eyes_hazel', 'eyes_violet',
+        'eyes_big', 'eyes_small', 'nose_slim', 'nose_button',
+        'lips_gloss', 'lips_plump',
+      ]));
+    });
+
     test('unknown identifiers safely disable face effects', () {
       expect(FaceFilterCatalog.byId('not-a-filter').id, 'off');
     });
