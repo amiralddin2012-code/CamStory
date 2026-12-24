@@ -347,6 +347,11 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _soundEffectsEnabled = enabled);
   }
 
+  Future<void> _playSelectionFeedback() async {
+    await _playSelectionFeedback();
+    if (_soundEffectsEnabled) await SystemSound.play(SystemSoundType.click);
+  }
+
   Future<void> _selectVisualEffect(EffectPreset preset) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('settings.activeEffect', preset.id);
@@ -564,6 +569,7 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.audioEffect', preset.id);
     if (!mounted) return;
     setState(() => _selectedAudioEffectId = preset.id);
+    await _playSelectionFeedback();
   }
 
   Widget _buildAudioOptions() {
