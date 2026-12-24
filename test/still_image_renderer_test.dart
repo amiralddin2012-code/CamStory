@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -49,7 +51,7 @@ void main() {
   test('rejects invalid JPEG input', () {
     expect(
       () => StillImageRenderer.renderJpeg(
-        sourceBytes: [1, 2, 3],
+        sourceBytes: Uint8List.fromList([1, 2, 3]),
         effect: EffectCatalog.neutral,
         template: TemplateCatalog.clean,
       ),
