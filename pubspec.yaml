@@ -10,11 +10,29 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
+  # Cross-platform camera stack
   camera: ^0.11.0+2
   camera_android_camerax: ^0.6.8+1
+
+  # State, persistence and filesystem
   flutter_riverpod: ^2.5.1
-  permission_handler: ^11.3.1
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  shared_preferences: ^2.3.2
   path_provider: ^2.1.4
+  permission_handler: ^11.3.1
+
+  # Visual effects, image processing and motion
+  image: ^4.2.0
+  flutter_animate: ^4.5.2
+  google_fonts: ^6.2.1
+  collection: ^1.18.0
+
+  # Audio preview and video playback
+  just_audio: ^0.9.42
+  audio_session: ^0.1.21
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_test:
