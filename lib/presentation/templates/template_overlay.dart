@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/templates/capture_template.dart';
 
@@ -62,7 +63,7 @@ class TemplateOverlay extends StatelessWidget {
                               Shadow(color: Colors.black87, blurRadius: 8),
                             ],
                           ),
-                        ),
+                        ).animate().fadeIn(delay: 100.ms, duration: 400.ms),
                       ],
                     ),
                   ),
