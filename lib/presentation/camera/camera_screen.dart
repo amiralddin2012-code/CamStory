@@ -14,6 +14,7 @@ import '../../core/effects/effect_preset.dart';
 import '../effects/effect_filter.dart';
 import '../../core/templates/capture_template.dart';
 import '../templates/template_overlay.dart';
+import '../settings/settings_screen.dart';
 
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
@@ -38,6 +39,9 @@ class _CameraScreenState extends State<CameraScreen>
   EffectPreset _activeEffect = EffectCatalog.neutral;
   CaptureTemplate _activeTemplate = TemplateCatalog.clean;
   String? _errorMessage;
+  double _aspectRatio = 9 / 16;
+  String _captureMode = 'photo';
+  String _sceneMode = 'day';
 
   @override
   void initState() {
@@ -314,191 +318,173 @@ class _CameraScreenState extends State<CameraScreen>
 
   Widget _buildBody() {
     if (_isInitializing) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('Initializing camera...'),
-          ],
-        ),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
-
     if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 56, color: Colors.red),
-              const SizedBox(height: 16),
-              Text(_errorMessage!, textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: () => unawaited(_initializeCamera()),
-                child: const Text('Retry'),
-              ),
-              TextButton(
-                onPressed: openAppSettings,
-                child: const Text('Open app settings'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.error_outline, size: 52, color: Colors.red),
+          const SizedBox(height: 12),
+          Text(_errorMessage!, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => unawaited(_initializeCamera()), child: const Text('Retry')),
+          TextButton(onPressed: openAppSettings, child: const Text('Open app settings')),
+        ]),
+      ));
     }
-
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
       return const Center(child: Text('Camera not ready'));
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Center(
-          child: AspectRatio(
-            aspectRatio: controller.value.aspectRatio,
-            child: TemplateOverlay(
-              template: _activeTemplate,
-              child: EffectFilter(
-                preset: _activeEffect,
-                child: CameraPreview(controller),
-              ),
-            ),
-          ),
+    return Column(children: [
+      SizedBox(height: 52, child: Row(children: [
+        const SizedBox(width: 14),
+        const Icon(Icons.camera_alt_rounded, color: Colors.white),
+        const SizedBox(width: 8),
+        const Text('CamStory', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+        const Spacer(),
+        IconButton(
+          tooltip: 'المعرض',
+          onPressed: _isRecording ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GalleryScreen())),
+          icon: const Icon(Icons.photo_library_outlined, color: Colors.white),
         ),
-        const Positioned(top: 8, left: 8, child: FpsCounter()),
-        Positioned(
-          top: 4,
-          left: 44,
-          child: IconButton(
-            tooltip: 'Open CamStory Library',
-            onPressed: _isRecording
-                ? null
-                : () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const GalleryScreen(),
-                      ),
-                    ),
-            icon: const Icon(Icons.photo_library_outlined, color: Colors.white),
-          ),
+        IconButton(
+          tooltip: 'الإعدادات',
+          onPressed: _isRecording ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+          icon: const Icon(Icons.tune_rounded, color: Colors.white),
         ),
-        if (_countdownValue > 0)
-          CountdownOverlay(value: _countdownValue),
-        if (_isRecording)
-          Positioned(
-            top: 8,
-            right: 8,
-            child: RecordingIndicator(duration: _recordingDuration),
-          ),
-        Positioned(
-          top: 4,
-          right: 4,
-          child: IconButton(
-            tooltip: 'Switch camera',
-            onPressed: _isRecording || _isInitializing
-                ? null
-                : () => unawaited(_switchCamera()),
-            icon: const Icon(Icons.cameraswitch, color: Colors.white),
-          ),
+        IconButton(
+          tooltip: 'تبديل الكاميرا',
+          onPressed: _isRecording ? null : () => unawaited(_switchCamera()),
+          icon: const Icon(Icons.cameraswitch, color: Colors.white),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 24,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!_isRecording)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+        const SizedBox(width: 4),
+      ])),
+      Expanded(flex: 2, child: Center(child: LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final sensorRatio = controller.value.aspectRatio;
+        return AspectRatio(
+          aspectRatio: _aspectRatio,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(fit: StackFit.expand, children: [
+              ColoredBox(
+                color: const Color(0xFF090A0E),
+                child: FittedBox(
+                  fit: BoxFit.cover,
                   child: SizedBox(
-                    height: 34,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: TemplateCatalog.values.map((template) {
-                        final selected = _activeTemplate.id == template.id;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: Text(template.name),
-                            selected: selected,
-                            onSelected: (_) =>
-                                setState(() => _activeTemplate = template),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        );
-                      }).toList(),
+                    width: width,
+                    height: width / sensorRatio,
+                    child: TemplateOverlay(
+                      template: _activeTemplate,
+                      child: EffectFilter(preset: _activeEffect, child: CameraPreview(controller)),
                     ),
                   ),
                 ),
-              if (!_isRecording)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: SizedBox(
-                    height: 38,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: EffectCatalog.values.map((preset) {
-                        final selected = _activeEffect.id == preset.id;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: Text(preset.name),
-                            selected: selected,
-                            onSelected: (_) =>
-                                setState(() => _activeEffect = preset),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-              if (!_isRecording)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: ResolutionSelector(
-                    current: _resolution,
-                    onChanged: (value) => unawaited(_changeResolution(value)),
-                  ),
-                ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _RoundButton(
-                    icon: Icons.timer,
-                    label: '3s',
-                    onTap: _isRecording || _isCapturing
-                        ? null
-                        : () => unawaited(_startCountdownAndCapture()),
-                  ),
-                  _CaptureButton(
-                    isRecording: _isRecording,
-                    onTap: _isRecording
-                        ? () => unawaited(_stopRecording())
-                        : () => unawaited(_startRecording()),
-                  ),
-                  _RoundButton(
-                    icon: Icons.photo_camera,
-                    label: 'Photo',
-                    onTap: _isRecording || _isCapturing
-                        ? null
-                        : () => unawaited(_capturePhoto()),
-                  ),
-                ],
               ),
-            ],
+              const Positioned(top: 8, left: 8, child: FpsCounter()),
+              if (_countdownValue > 0) CountdownOverlay(value: _countdownValue),
+              if (_isRecording) Positioned(top: 8, right: 8, child: RecordingIndicator(duration: _recordingDuration)),
+              if (_sceneMode == 'panorama')
+                const Center(child: DecoratedBox(
+                  decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.all(Radius.circular(12))),
+                  child: Padding(padding: EdgeInsets.all(12), child: Text('وضع البانوراما قيد التطوير')),
+                )),
+            ]),
           ),
-        ),
-      ],
-    );
+        );
+      }))),
+      Expanded(flex: 1, child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _choiceRow('المشهد', const [
+            ('day', 'نهاري'), ('night', 'ليلي'), ('portrait', 'بورتريه'), ('panorama', 'بانوراما'),
+          ], _sceneMode, (value) {
+            if (value == 'panorama') {
+              setState(() => _sceneMode = value);
+              _showSnack('البانوراما غير مدعومة بعد في محرك الالتقاط الحالي.');
+              return;
+            }
+            setState(() {
+              _sceneMode = value;
+              _activeEffect = switch (value) {
+                'night' => EffectCatalog.cool,
+                'portrait' => EffectCatalog.golden,
+                _ => EffectCatalog.neutral,
+              };
+            });
+          }),
+          _choiceRow('الالتقاط', const [('photo', 'صورة'), ('video', 'فيديو')], _captureMode,
+            (value) => setState(() => _captureMode = value)),
+          _choiceRow('الأبعاد', const [
+            ('9:16', '9:16'), ('16:9', '16:9'), ('4:3', '4:3'), ('1:1', '1:1'), ('3:2', '3:2'),
+          ], _ratioLabel, (value) {
+            setState(() => _aspectRatio = switch (value) {
+              '16:9' => 16 / 9, '4:3' => 4 / 3, '1:1' => 1.0, '3:2' => 3 / 2, _ => 9 / 16,
+            });
+          }),
+          const Padding(
+            padding: EdgeInsets.only(top: 2, bottom: 4),
+            child: Text('النسبة تضبط إطار المعاينة حالياً؛ قص الفيديو النهائي بهذه الأبعاد يحتاج محرك تصدير فيديو.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10)),
+          ),
+          if (!_isRecording) SizedBox(height: 34, child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: TemplateCatalog.values.map((t) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: ChoiceChip(label: Text(t.name), selected: _activeTemplate.id == t.id,
+                onSelected: (_) => setState(() => _activeTemplate = t), visualDensity: VisualDensity.compact),
+            )).toList(),
+          )),
+          if (!_isRecording) SizedBox(height: 34, child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: EffectCatalog.values.map((p) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: ChoiceChip(label: Text(p.name), selected: _activeEffect.id == p.id,
+                onSelected: (_) => setState(() => _activeEffect = p), visualDensity: VisualDensity.compact),
+            )).toList(),
+          )),
+          if (!_isRecording) ResolutionSelector(current: _resolution, onChanged: (v) => unawaited(_changeResolution(v))),
+          const SizedBox(height: 4),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            _RoundButton(icon: Icons.timer, label: '3s',
+              onTap: _isRecording || _isCapturing ? null : () => unawaited(_startCountdownAndCapture())),
+            _CaptureButton(isRecording: _isRecording, onTap: _captureMode == 'video'
+              ? (_isRecording ? () => unawaited(_stopRecording()) : () => unawaited(_startRecording()))
+              : () => unawaited(_capturePhoto())),
+            _RoundButton(icon: _captureMode == 'video' ? Icons.photo_camera : Icons.videocam_outlined,
+              label: _captureMode == 'video' ? 'صورة' : 'فيديو',
+              onTap: _isRecording || _isCapturing ? null : () => setState(() {
+                _captureMode = _captureMode == 'video' ? 'photo' : 'video';
+              })),
+          ]),
+        ]),
+      )),
+    ]);
+  }
+
+  String get _ratioLabel => _aspectRatio == 9 / 16 ? '9:16'
+      : _aspectRatio == 16 / 9 ? '16:9'
+      : _aspectRatio == 4 / 3 ? '4:3'
+      : _aspectRatio == 1 ? '1:1' : '3:2';
+
+  Widget _choiceRow(String label, List<(String, String)> values, String selected, ValueChanged<String> onSelected) {
+    return Row(children: [
+      SizedBox(width: 54, child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600))),
+      Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
+        children: values.map((entry) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: ChoiceChip(
+            label: Text(entry.$2), selected: selected == entry.$1,
+            onSelected: (_) => onSelected(entry.$1),
+            visualDensity: VisualDensity.compact, padding: EdgeInsets.zero,
+            labelStyle: TextStyle(fontSize: 10, color: selected == entry.$1 ? Colors.white : Colors.white70),
+            backgroundColor: const Color(0xFF20232D), selectedColor: const Color(0xFF6846D9), side: BorderSide.none,
+          ),
+        )).toList(),
+      ))),
+    ]);
   }
 }
 
