@@ -736,7 +736,7 @@ class _CameraScreenState extends State<CameraScreen>
     } catch (error) {
       _showSnack('Photo capture failed: $error');
     } finally {
-      if (wasFaceStreamActive && mounted && _activeFaceFilter.id != 'off') {
+      if (wasFaceStreamActive && mounted && _hasActiveFaceEffects) {
         await _startFaceDetection(controller, controller.description);
       }
       if (mounted) setState(() => _isCapturing = false);
@@ -778,7 +778,7 @@ class _CameraScreenState extends State<CameraScreen>
       );
     } catch (error) {
       _showSnack('Recording could not start: $error');
-      if (wasFaceStreamActive && mounted && _activeFaceFilter.id != 'off') {
+      if (wasFaceStreamActive && mounted && _hasActiveFaceEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     }
@@ -800,7 +800,7 @@ class _CameraScreenState extends State<CameraScreen>
         _recordingStartTime = null;
       });
       if (!silent) _showSnack('Video captured: ${file.name}');
-      if (_activeFaceFilter.id != 'off') {
+      if (_hasActiveFaceEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     } catch (error) {
@@ -811,7 +811,7 @@ class _CameraScreenState extends State<CameraScreen>
         });
       }
       if (!silent) _showSnack('Recording could not stop: $error');
-      if (_activeFaceFilter.id != 'off') {
+      if (_hasActiveFaceEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     }
