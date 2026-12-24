@@ -56,7 +56,6 @@ class FaceSmoother {
       track.lastTop = box.top;
       track.lastRight = box.right;
       track.lastBottom = box.bottom;
-      track.hasBox = true;
       output.add(_smoothFace(faces[i], track, timestampSeconds));
     }
 
@@ -136,6 +135,5 @@ class _FaceTrack {
   double lastTop = 0;
   double lastRight = 0;
   double lastBottom = 0;
-  bool hasBox = false;
   int missedFrames = 0;
 }
