@@ -25,6 +25,8 @@ import '../../core/ar/skin_tone_preset.dart';
 import '../../services/face_filter_service.dart';
 import '../../services/face_smoother.dart';
 import '../effects/face_filter_overlay.dart';
+import '../effects/background_blur_overlay.dart';
+import '../../services/background_segmentation_service.dart';
 import '../templates/template_overlay.dart';
 import '../settings/settings_screen.dart';
 
@@ -45,6 +47,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isFrontCamera = false;
   bool _selfieFlashEnabled = false;
   String _selfieFlashColorId = 'white';
+  String _backgroundEffectId = 'off';
   int _countdownValue = 0;
   Timer? _recordingTimer;
   DateTime? _recordingStartTime;
@@ -73,11 +76,13 @@ class _CameraScreenState extends State<CameraScreen>
   SkinTonePreset _activeSkinTone = SkinToneCatalog.natural;
   double _skinToneIntensity = 0.55;
   FaceFilterService? _faceFilterService;
+  BackgroundSegmentationService? _backgroundSegmentationService;
   final FaceSmoother _faceSmoother = FaceSmoother();
   final Stopwatch _faceClock = Stopwatch()..start();
   List<mp.Face> _detectedFaces = const [];
   Size? _faceImageSize;
   ui.Image? _skinMaskImage;
+  ui.Image? _backgroundMaskImage;
 
   @override
   void initState() {
@@ -94,6 +99,11 @@ class _CameraScreenState extends State<CameraScreen>
     _faceFilterService = null;
     _skinMaskImage?.dispose();
     _skinMaskImage = null;
+    _backgroundMaskImage?.dispose();
+    _backgroundMaskImage = null;
+    final backgroundService = _backgroundSegmentationService;
+    _backgroundSegmentationService = null;
+    if (backgroundService != null) unawaited(backgroundService.close());
     if (faceService != null) unawaited(faceService.close());
     final controller = _controller;
     _controller = null;
@@ -127,6 +137,7 @@ class _CameraScreenState extends State<CameraScreen>
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
       _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
+      _backgroundEffectId = _validBackgroundEffect(prefs.getString('settings.backgroundEffect'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
@@ -158,6 +169,7 @@ class _CameraScreenState extends State<CameraScreen>
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
       _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
+      _backgroundEffectId = _validBackgroundEffect(prefs.getString('settings.backgroundEffect'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
       _saveOriginal = prefs.getBool('settings.saveOriginal') ?? false;
@@ -306,7 +318,7 @@ class _CameraScreenState extends State<CameraScreen>
       if (previous != null && previous != candidate) {
         await previous.dispose();
       }
-      if (_hasActiveFaceEffects) {
+      if (_hasActiveLiveEffects) {
         unawaited(_startFaceDetection(candidate, camera));
       }
     } catch (error) {
@@ -345,8 +357,13 @@ class _CameraScreenState extends State<CameraScreen>
     _controller = null;
     final oldFaceService = _faceFilterService;
     _faceFilterService = null;
+    final oldBackgroundService = _backgroundSegmentationService;
+    _backgroundSegmentationService = null;
+    _backgroundMaskImage?.dispose();
+    _backgroundMaskImage = null;
     if (old != null) await old.dispose();
     if (oldFaceService != null) await oldFaceService.close();
+    if (oldBackgroundService != null) await oldBackgroundService.close();
     _faceSmoother.reset();
     if (mounted) await _initializeCamera();
   }
@@ -475,6 +492,78 @@ class _CameraScreenState extends State<CameraScreen>
   bool get _hasActiveFaceEffects =>
       _activeFaceFilter.id != 'off' || _activeSkinTone.id != 'off';
 
+  bool get _hasActiveLiveEffects =>
+      _hasActiveFaceEffects || _backgroundEffectId != 'off';
+
+  static String _validBackgroundEffect(String? value) =>
+      const {'off', 'soft', 'strong'}.contains(value) ? value! : 'off';
+
+  Future<void> _selectBackgroundEffect(String effectId) async {
+    if (_isRecording || _isCapturing) return;
+    final safeId = _validBackgroundEffect(effectId);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.backgroundEffect', safeId);
+    if (!mounted) return;
+    final previousMask = safeId == 'off' ? _backgroundMaskImage : null;
+    setState(() {
+      _backgroundEffectId = safeId;
+      if (safeId == 'off') _backgroundMaskImage = null;
+    });
+    previousMask?.dispose();
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (_hasActiveLiveEffects) {
+      await _startFaceDetection(controller, controller.description);
+    } else {
+      await _stopFaceDetection(controller);
+    }
+    await _playSelectionFeedback();
+  }
+
+  Widget _buildBackgroundEffectPicker() {
+    const options = <(String, String, IconData)>[
+      ('off', 'إيقاف', Icons.block),
+      ('soft', 'ضباب خفيف', Icons.blur_on),
+      ('strong', 'ضباب قوي', Icons.blur_circular),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsetsDirectional.only(start: 8, bottom: 3),
+          child: Text('عزل الخلفية', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
+        Wrap(
+          spacing: 5,
+          children: options.map((option) => ChoiceChip(
+            avatar: Icon(option.$3, size: 14, color: Colors.white70),
+            label: Text(option.$2),
+            selected: _backgroundEffectId == option.$1,
+            onSelected: _isRecording || _isCapturing
+                ? null
+                : (_) => unawaited(_selectBackgroundEffect(option.$1)),
+            visualDensity: VisualDensity.compact,
+            labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+            backgroundColor: const Color(0xFF20232D),
+            selectedColor: const Color(0xFF6846D9),
+            side: BorderSide.none,
+          )).toList(),
+        ),
+        if (_backgroundEffectId != 'off')
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              _backgroundMaskImage == null
+                  ? 'جارٍ فصل الشخص عن الخلفية…'
+                  : 'عزل محلي مباشر • التأثير ظاهر في المعاينة فقط حالياً',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 9),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _selectFaceFilter(FaceFilterPreset preset) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('settings.faceFilter', preset.id);
@@ -490,7 +579,7 @@ class _CameraScreenState extends State<CameraScreen>
     await _playSelectionFeedback();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (!_hasActiveFaceEffects) {
+    if (!_hasActiveLiveEffects) {
       await _stopFaceDetection(controller);
     } else {
       await _startFaceDetection(controller, controller.description);
@@ -512,7 +601,7 @@ class _CameraScreenState extends State<CameraScreen>
     await _playSelectionFeedback();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (!_hasActiveFaceEffects) {
+    if (!_hasActiveLiveEffects) {
       await _stopFaceDetection(controller);
     } else {
       await _startFaceDetection(controller, controller.description);
@@ -528,35 +617,56 @@ class _CameraScreenState extends State<CameraScreen>
     CameraController controller,
     CameraDescription camera,
   ) async {
-    if (!_hasActiveFaceEffects || !controller.value.isInitialized ||
+    if (!_hasActiveLiveEffects || !controller.value.isInitialized ||
         controller.value.isStreamingImages) return;
-    _faceFilterService ??= FaceFilterService();
     try {
       await controller.startImageStream((CameraImage image) async {
-        final frame = await _faceFilterService?.process(
-          image, camera, controller.value.deviceOrientation,
-          includeSkinMask: _activeSkinTone.id != 'off',
-          requireIris: _activeFaceFilter.id.startsWith('eyes_'),
-        );
-        if (frame == null || !mounted || !identical(_controller, controller)) return;
-        final previousMask = _skinMaskImage;
-        final nextMask = frame.skinMask ?? previousMask;
-        setState(() {
-          _detectedFaces = _faceSmoother.apply(
-            frame.faces,
-            _faceClock.elapsedMicroseconds / 1000000.0,
+        FaceDetectionFrame? frame;
+        if (_hasActiveFaceEffects) {
+          _faceFilterService ??= FaceFilterService();
+          frame = await _faceFilterService?.process(
+            image, camera, controller.value.deviceOrientation,
+            includeSkinMask: _activeSkinTone.id != 'off',
+            requireIris: _activeFaceFilter.id.startsWith('eyes_'),
           );
-          _faceImageSize = frame.imageSize;
-          _skinMaskImage = nextMask;
+        }
+
+        ui.Image? nextBackgroundMask;
+        if (_backgroundEffectId != 'off') {
+          _backgroundSegmentationService ??= BackgroundSegmentationService();
+          nextBackgroundMask = await _backgroundSegmentationService!.process(
+            image, camera, controller.value.deviceOrientation,
+          );
+        }
+        if ((frame == null && nextBackgroundMask == null) ||
+            !mounted || !identical(_controller, controller)) return;
+
+        final previousSkinMask = _skinMaskImage;
+        final previousBackgroundMask = _backgroundMaskImage;
+        setState(() {
+          if (frame != null) {
+            _detectedFaces = _faceSmoother.apply(
+              frame.faces,
+              _faceClock.elapsedMicroseconds / 1000000.0,
+            );
+            _faceImageSize = frame.imageSize;
+            _skinMaskImage = frame.skinMask ?? previousSkinMask;
+          }
+          if (nextBackgroundMask != null) {
+            _backgroundMaskImage = nextBackgroundMask;
+          }
         });
-        if (frame.skinMask != null &&
-            previousMask != null &&
-            previousMask != frame.skinMask) {
-          previousMask.dispose();
+        if (frame?.skinMask != null &&
+            previousSkinMask != null &&
+            previousSkinMask != frame!.skinMask) {
+          previousSkinMask.dispose();
+        }
+        if (nextBackgroundMask != null && previousBackgroundMask != null) {
+          previousBackgroundMask.dispose();
         }
       });
     } catch (error) {
-      if (mounted) _showSnack('تعذر تشغيل تتبع الوجه على هذا الجهاز: $error');
+      if (mounted) _showSnack('تعذر تشغيل أدوات التتبع والعزل على هذا الجهاز: $error');
     }
   }
 
@@ -568,14 +678,23 @@ class _CameraScreenState extends State<CameraScreen>
         // Camera may already be stopping during a lifecycle transition.
       }
     }
-    final previousMask = _skinMaskImage;
+    final previousSkinMask = _skinMaskImage;
+    final previousBackgroundMask = _backgroundMaskImage;
     if (mounted) setState(() {
       _detectedFaces = const [];
       _faceImageSize = null;
       _skinMaskImage = null;
+      _backgroundMaskImage = null;
     });
-    previousMask?.dispose();
+    previousSkinMask?.dispose();
+    previousBackgroundMask?.dispose();
     _faceSmoother.reset();
+    final faceService = _faceFilterService;
+    _faceFilterService = null;
+    if (faceService != null) await faceService.close();
+    final backgroundService = _backgroundSegmentationService;
+    _backgroundSegmentationService = null;
+    if (backgroundService != null) await backgroundService.close();
   }
 
   Widget _buildFaceFilterPicker() {
@@ -884,7 +1003,7 @@ class _CameraScreenState extends State<CameraScreen>
     } catch (error) {
       _showSnack('Photo capture failed: $error');
     } finally {
-      if (wasFaceStreamActive && mounted && _hasActiveFaceEffects) {
+      if (wasFaceStreamActive && mounted && _hasActiveLiveEffects) {
         await _startFaceDetection(controller, controller.description);
       }
       if (mounted) setState(() => _isCapturing = false);
@@ -926,7 +1045,7 @@ class _CameraScreenState extends State<CameraScreen>
       );
     } catch (error) {
       _showSnack('Recording could not start: $error');
-      if (wasFaceStreamActive && mounted && _hasActiveFaceEffects) {
+      if (wasFaceStreamActive && mounted && _hasActiveLiveEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     }
@@ -952,7 +1071,7 @@ class _CameraScreenState extends State<CameraScreen>
         _recordingStartTime = null;
       });
       if (!silent) _showSnack('Video captured: ${file.name}');
-      if (_hasActiveFaceEffects) {
+      if (_hasActiveLiveEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     } catch (error) {
@@ -963,7 +1082,7 @@ class _CameraScreenState extends State<CameraScreen>
         });
       }
       if (!silent) _showSnack('Recording could not stop: $error');
-      if (_hasActiveFaceEffects) {
+      if (_hasActiveLiveEffects) {
         await _startFaceDetection(controller, controller.description);
       }
     }
@@ -1084,6 +1203,11 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
               ),
+              if (_backgroundEffectId != 'off' && _backgroundMaskImage != null)
+                BackgroundBlurOverlay(
+                  mask: _backgroundMaskImage!,
+                  sigma: _backgroundEffectId == 'strong' ? 18 : 8,
+                ),
               if (_hasActiveFaceEffects && _faceImageSize != null)
                 Positioned.fill(child: FaceFilterOverlay(
                   faces: _detectedFaces,
@@ -1150,6 +1274,7 @@ class _CameraScreenState extends State<CameraScreen>
           }),
           _buildZoomControls(),
           _buildSelfieFlashControls(),
+          _buildBackgroundEffectPicker(),
           _buildFaceFilterPicker(),
           _buildSkinTonePicker(),
           if (_hasActiveFaceEffects)
