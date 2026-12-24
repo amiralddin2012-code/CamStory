@@ -226,4 +226,4 @@ fi
 
 echo "Resolving Flutter dependencies..."
 flutter pub get
-# Bundle the Apache-2.0 MediaPipe multiclass model so skin segmentation works offline.\necho "Bundling the MediaPipe face-skin segmentation model..."\ndart run face_detection_tflite:download_models --models selfie_multiclass.tflite\necho "CamStory setup completed."
+# Bundle the Apache-2.0 MediaPipe multiclass model so skin segmentation works offline.\necho "Bundling the MediaPipe face-skin segmentation model..."\ndart run face_detection_tflite:download_models --models selfie_multiclass.tflite,face_detection_back.tflite\necho "CamStory setup completed."
