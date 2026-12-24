@@ -28,15 +28,20 @@ class AudioEffectProcessor {
       case 'echo':
         _delayMix(input, output, sampleRate, channels,
             delayMilliseconds: 180, wet: 0.32, feedback: 0.12);
+        break;
       case 'reverb':
         _delayMix(input, output, sampleRate, channels,
             delayMilliseconds: 42, wet: 0.24, feedback: 0.28);
+        break;
       case 'bass':
         _bassBoost(input, output, channels);
+        break;
       case 'radio':
         _radio(input, output, channels);
+        break;
       case 'vintage':
         _vintage(input, output);
+        break;
     }
     return output;
   }
