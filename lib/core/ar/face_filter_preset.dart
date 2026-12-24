@@ -58,8 +58,61 @@ abstract final class FaceFilterCatalog {
     description: 'نجوم متلألئة حول الوجه', accent: Color(0xFFFFE28A),
   );
 
+  static const eyesBlue = FaceFilterPreset(
+    id: 'eyes_blue', name: 'عيون زرقاء', emoji: '🔵',
+    description: 'تلوين القزحية بتدرج أزرق مع تتبع العين',
+    accent: Color(0xFF42B8FF),
+  );
+  static const eyesGreen = FaceFilterPreset(
+    id: 'eyes_green', name: 'عيون خضراء', emoji: '🟢',
+    description: 'تلوين القزحية بالأخضر',
+    accent: Color(0xFF55D98A),
+  );
+  static const eyesHazel = FaceFilterPreset(
+    id: 'eyes_hazel', name: 'عيون عسلية', emoji: '🟤',
+    description: 'تلوين القزحية بالعسلي',
+    accent: Color(0xFFC78B48),
+  );
+  static const eyesViolet = FaceFilterPreset(
+    id: 'eyes_violet', name: 'عيون بنفسجية', emoji: '🟣',
+    description: 'تلوين القزحية بالبنفسجي',
+    accent: Color(0xFFB18AFF),
+  );
+  static const eyesBig = FaceFilterPreset(
+    id: 'eyes_big', name: 'تكبير العين', emoji: '👁️',
+    description: 'تأثير بصري لتوسيع محيط العين',
+    accent: Color(0xFF8DDFFF),
+  );
+  static const eyesSmall = FaceFilterPreset(
+    id: 'eyes_small', name: 'تصغير العين', emoji: '👁️',
+    description: 'تأثير بصري لتقليل محيط العين',
+    accent: Color(0xFF8DDFFF),
+  );
+  static const noseSlim = FaceFilterPreset(
+    id: 'nose_slim', name: 'أنف أنحف', emoji: '👃',
+    description: 'تحديد جسر الأنف وإضاءته',
+    accent: Color(0xFFFFC59B),
+  );
+  static const noseButton = FaceFilterPreset(
+    id: 'nose_button', name: 'أنف صغير', emoji: '👃',
+    description: 'إبراز طرف الأنف بتأثير ناعم',
+    accent: Color(0xFFFFB49A),
+  );
+  static const lipsGloss = FaceFilterPreset(
+    id: 'lips_gloss', name: 'شفاه لامعة', emoji: '💋',
+    description: 'تلوين الشفتين ولمعة خفيفة',
+    accent: Color(0xFFFF6E9F),
+  );
+  static const lipsPlump = FaceFilterPreset(
+    id: 'lips_plump', name: 'شفاه ممتلئة', emoji: '💄',
+    description: 'تأثير لوني يبرز حدود الشفتين',
+    accent: Color(0xFFE95D88),
+  );
+
   static const values = <FaceFilterPreset>[
     off, puppy, cat, crown, hearts, butterfly, alien, cool, sparkle,
+    eyesBlue, eyesGreen, eyesHazel, eyesViolet, eyesBig, eyesSmall,
+    noseSlim, noseButton, lipsGloss, lipsPlump,
   ];
 
   static FaceFilterPreset byId(String id) =>
