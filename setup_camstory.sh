@@ -32,8 +32,20 @@ s = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, c
 s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
 s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 28', s)
 s = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 35', s)
+# Force the ABI filter even when Flutter's generated template already
+# contains a broader default filter. Keep this inside defaultConfig.
+s = re.sub(
+    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
+    'ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
+    s,
+    count=1,
+)
 if "abiFilters" not in s:
-    s = s.replace("versionName = flutter.versionName", 'versionName = flutter.versionName\n        ndk { abiFilters += listOf("arm64-v8a") }')
+    s = s.replace(
+        "versionName = flutter.versionName",
+        'versionName = flutter.versionName\\n        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
+        1,
+    )
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -46,8 +58,18 @@ s = re.sub(r"namespace\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", 
 s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
 s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 28", s)
 s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", s)
+s = re.sub(
+    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
+    "ndk { abiFilters.clear(); abiFilters.add('arm64-v8a') }",
+    s,
+    count=1,
+)
 if "abiFilters" not in s:
-    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }")
+    s = s.replace(
+        "versionName flutterVersionName",
+        "versionName flutterVersionName\\n        ndk { abiFilters 'arm64-v8a' }",
+        1,
+    )
 p.write_text(s)
 PY
 fi
