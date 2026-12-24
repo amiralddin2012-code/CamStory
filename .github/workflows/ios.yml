@@ -1,36 +1,60 @@
 name: iOS CI
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'lib/**'
-      - 'pubspec.yaml'
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios-build:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" \
+            --output source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1 -C "$GITHUB_WORKSPACE"
+          rm source.tar.gz
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --org app.camstory --project-name camstory --platforms=ios,android .
+      - name: Validate setup script syntax
+        run: bash -n setup_camstory.sh
       - name: Apply native platform configuration
         run: bash setup_camstory.sh
       - name: Resolve packages
         run: flutter pub get
-      - name: Install CocoaPods
-        run: |
-          cd ios
-          pod install
-      - name: Build iOS (no code signing)
+      - name: Verify iOS deployment target
+        run: grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 13.0;' ios/Runner.xcodeproj/project.pbxproj
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        run: flutter test
+      - name: Build iOS release without code signing
         run: flutter build ios --release --no-codesign
+      - name: Upload unsigned iOS app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: camstory-ios-release-unsigned
+          path: build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 14
