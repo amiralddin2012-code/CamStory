@@ -116,6 +116,49 @@ with p.open("wb") as f:
 PY
 fi
 
+# Generate a native adaptive launcher icon for Android 8+ (including Android 9+).
+if [[ -f android/app/src/main/AndroidManifest.xml ]]; then
+  mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
+  cat > android/app/src/main/res/drawable/ic_camstory_foreground.xml <<'XML'
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,34 L41,34 L47,27 L63,27 L69,34 L78,34 C84,34 88,38 88,44 L88,70 C88,76 84,80 78,80 L30,80 C24,80 20,76 20,70 L20,44 C20,38 24,34 30,34 Z"/>
+    <path android:fillColor="#FF17142B"
+        android:pathData="M54,39 A17,17 0,1 0,54 73 A17,17 0,1 0,54 39 Z"/>
+    <path android:fillColor="#FF9B7BFF"
+        android:pathData="M54,44 A12,12 0,1 0,54 68 A12,12 0,1 0,54 44 Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M76,40 A3,3 0,1 0,76 46 A3,3 0,1 0,76 40 Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,48 A8,8 0,1 0,54 64 A8,8 0,1 0,54 48 Z"/>
+</vector>
+XML
+  cat > android/app/src/main/res/values/ic_camstory_colors.xml <<'XML'
+<resources>
+    <color name="ic_camstory_background">#10111B</color>
+</resources>
+XML
+  cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_camstory_background" />
+    <foreground android:drawable="@drawable/ic_camstory_foreground" />
+</adaptive-icon>
+XML
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("android/app/src/main/AndroidManifest.xml")
+s = p.read_text()
+s = s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher"')
+if 'android:icon=' not in s:
+    s = s.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
+if 'android:roundIcon=' not in s:
+    s = s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"', 1)
+p.write_text(s)
+PY
+fi
+
 echo "Resolving Flutter dependencies..."
 flutter pub get
 echo "CamStory setup completed."
