@@ -11,6 +11,7 @@ import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tanh
 
@@ -171,22 +172,30 @@ internal object AudioVideoProcessor {
                                 decoded.get(bytes)
                                 val pcm16 = toPcm16(bytes, pcmEncoding)
                                 val effected = dsp.process(pcm16)
-                                var encoderInputIndex = encoder!!.dequeueInputBuffer(10000)
-                                while (encoderInputIndex < 0) {
-                                    drainEncoder(0)
-                                    encoderInputIndex = encoder!!.dequeueInputBuffer(10000)
+                                var pcmOffset = 0
+                                while (pcmOffset < effected.size) {
+                                    var encoderInputIndex = encoder!!.dequeueInputBuffer(10000)
+                                    while (encoderInputIndex < 0) {
+                                        drainEncoder(0)
+                                        encoderInputIndex = encoder!!.dequeueInputBuffer(10000)
+                                    }
+                                    val target = encoder!!.getInputBuffer(encoderInputIndex)
+                                        ?: throw IllegalStateException("AAC encoder input buffer is unavailable.")
+                                    target.clear()
+                                    val remaining = effected.size - pcmOffset
+                                    val chunkSize = min(target.remaining(), remaining) and -2
+                                    check(chunkSize > 0) {
+                                        "AAC encoder input buffer cannot hold one PCM16 sample."
+                                    }
+                                    target.put(effected, pcmOffset, chunkSize)
+                                    val frameOffset = pcmOffset / (channels * 2)
+                                    val chunkPts = decoderInfo.presentationTimeUs +
+                                        frameOffset * 1000000L / sampleRate
+                                    encoder!!.queueInputBuffer(
+                                        encoderInputIndex, 0, chunkSize, chunkPts, 0
+                                    )
+                                    pcmOffset += chunkSize
                                 }
-                                val target = encoder!!.getInputBuffer(encoderInputIndex)
-                                    ?: throw IllegalStateException("AAC encoder input buffer is unavailable.")
-                                target.clear()
-                                check(effected.size <= target.remaining()) {
-                                    "Decoded audio chunk exceeds AAC encoder input capacity."
-                                }
-                                target.put(effected)
-                                encoder!!.queueInputBuffer(
-                                    encoderInputIndex, 0, effected.size,
-                                    decoderInfo.presentationTimeUs, 0
-                                )
                             }
                             val eos = (decoderInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                             val pts = decoderInfo.presentationTimeUs
