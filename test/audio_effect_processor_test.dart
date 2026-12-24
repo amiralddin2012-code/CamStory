@@ -9,6 +9,7 @@ void main() {
     test('contains the neutral and creative sound presets', () {
       expect(AudioEffectCatalog.values.map((e) => e.id), containsAll([
         'original', 'echo', 'reverb', 'bass', 'radio', 'vintage',
+        'chorus', 'telephone', 'robot', 'distortion',
       ]));
     });
 
