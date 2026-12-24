@@ -311,7 +311,7 @@ private class PcmDsp(
     private val sampleRate: Int,
     private val channels: Int
 ) {
-    private val delayFrames = max(1, sampleRate * if (effectId == "echo") 180 else 42 / 1000)
+    private val delayFrames = max(1, sampleRate * (if (effectId == "echo") 180 else 42) / 1000)
     private val delay = DoubleArray(max(2, delayFrames * channels))
     private var delayIndex = 0
     private val low = DoubleArray(channels)
