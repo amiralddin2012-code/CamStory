@@ -11,7 +11,9 @@ A Flutter camera application targeting Android ARM64 (Android 9–15) and iOS (i
 - Local Hive initialization and SharedPreferences dependency for settings
 - Five selectable live color looks (Natural, Golden, Cool, Mono, Vintage)
 - Four story-frame templates (Clean, Memory, Story, Neon)
-- Animated template text and a reusable overlay widget
+- Still-image rendering engine: applies the selected 4x5 color matrix and burns the selected frame/title into the saved JPEG
+- Photo rendering runs in a background isolate to avoid blocking camera UI
+- Animated template text and a reusable live-preview overlay widget
 - Local video playback in the review player
 - Audio preview service for a supplied local audio file
 - Camera and microphone permission handling
@@ -19,9 +21,9 @@ A Flutter camera application targeting Android ARM64 (Android 9–15) and iOS (i
 
 ## Important effect pipeline boundaries
 
-The color looks and story frames are currently applied to the **live Flutter preview layer**. The camera plugin records the camera stream independently, so these overlays are not yet composited into the saved photo/video files. The audio service previews a supplied audio file; it does not yet mix sound effects into recordings or alter microphone pitch. Face tracking, face-aware beauty, AR masks, LUT export, and a production video-rendering pipeline are not yet implemented.
+Selected color looks and story templates are now rendered into saved JPEG photos by the CPU still-image engine. The same Flutter overlays remain available in the live preview. Video recording still uses the camera plugin's native stream, so color looks and story frames are **not yet burned into saved videos**. The audio service previews a supplied audio file; it does not yet mix sound effects into recordings or alter microphone pitch. Face tracking, face-aware beauty, and real-time AR masks are not yet integrated. LUT import/export and a production video-rendering pipeline are also pending.
 
-This distinction is intentional: a preview overlay is not advertised as a rendered media effect. The next engine stages need a frame-processing path for photos, a GPU/native recording compositor for video, a face-landmark runtime, and a supported audio post-processing pipeline.
+The photo renderer is a first completed export stage, not a claim that the full video/AR/audio studio is finished. Video needs a native/GPU compositor and audio needs a muxing/effects pipeline. Face tracking must be integrated with a runtime that preserves the current Android 9+ and iOS 13+ deployment targets.
 
 ## Dependencies
 
@@ -31,7 +33,7 @@ This distinction is intentional: a preview overlay is not advertised as a render
 - `shared_preferences`: persistent lightweight settings
 - `path_provider`: private media storage
 - `permission_handler`: runtime permissions
-- `image`: image-processing primitives for future export pipeline
+- `image`: CPU still-image processing and JPEG export
 - `flutter_animate`: animated template UI
 - `google_fonts`: typography support
 - `just_audio`, `audio_session`: local audio preview
