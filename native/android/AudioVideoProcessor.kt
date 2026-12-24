@@ -170,7 +170,7 @@ internal object AudioVideoProcessor {
                                 decoded.limit(decoderInfo.offset + decoderInfo.size)
                                 val bytes = ByteArray(decoderInfo.size)
                                 decoded.get(bytes)
-                                val pcm16 = toPcm16(bytes, pcmEncoding)
+                                val pcm16 = toPcm16(bytes, pcmEncoding, channels)
                                 val effected = dsp.process(pcm16)
                                 var pcmOffset = 0
                                 while (pcmOffset < effected.size) {
@@ -183,12 +183,20 @@ internal object AudioVideoProcessor {
                                         ?: throw IllegalStateException("AAC encoder input buffer is unavailable.")
                                     target.clear()
                                     val remaining = effected.size - pcmOffset
-                                    val chunkSize = min(target.remaining(), remaining) and -2
-                                    check(chunkSize > 0) {
-                                        "AAC encoder input buffer cannot hold one PCM16 sample."
+                                    val bytesPerFrame = channels * 2
+                                    // AAC input must end on a complete interleaved
+                                    // PCM frame (all channels), not merely a 16-bit
+                                    // sample; otherwise stereo channels can drift.
+                                    val available = min(target.remaining(), remaining)
+                                    val chunkSize = (available / bytesPerFrame) * bytesPerFrame
+                                    check(chunkSize >= bytesPerFrame) {
+                                        "AAC encoder input buffer cannot hold one complete PCM frame."
+                                    }
+                                    check(pcmOffset % bytesPerFrame == 0) {
+                                        "PCM chunk offset is not aligned to a complete audio frame."
                                     }
                                     target.put(effected, pcmOffset, chunkSize)
-                                    val frameOffset = pcmOffset / (channels * 2)
+                                    val frameOffset = pcmOffset / bytesPerFrame
                                     val chunkPts = decoderInfo.presentationTimeUs +
                                         frameOffset * 1000000L / sampleRate
                                     encoder!!.queueInputBuffer(
@@ -230,11 +238,16 @@ internal object AudioVideoProcessor {
         }
     }
 
-    private fun toPcm16(bytes: ByteArray, encoding: Int): ByteArray {
+    private fun toPcm16(bytes: ByteArray, encoding: Int, channels: Int): ByteArray {
+        val bytesPerPcmFrame = channels * 2
         if (encoding != AudioFormat.ENCODING_PCM_FLOAT) {
-            return if (bytes.size % 2 == 0) bytes else bytes.copyOf(bytes.size - 1)
+            val validSize = bytes.size - (bytes.size % bytesPerPcmFrame)
+            return if (validSize == bytes.size) bytes else bytes.copyOf(validSize)
         }
-        val samples = bytes.size / 4
+        // A float PCM frame contains one 32-bit sample per channel.
+        val bytesPerFloatFrame = channels * 4
+        val validSize = bytes.size - (bytes.size % bytesPerFloatFrame)
+        val samples = validSize / 4
         val output = ByteArray(samples * 2)
         for (i in 0 until samples) {
             val offset = i * 4
