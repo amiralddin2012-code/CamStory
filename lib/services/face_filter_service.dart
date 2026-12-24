@@ -1,7 +1,7 @@
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 class FaceDetectionFrame {
@@ -33,29 +33,39 @@ class FaceFilterService {
   Future<FaceDetectionFrame?> process(
     CameraImage image,
     CameraDescription camera,
+    DeviceOrientation deviceOrientation,
   ) async {
     if (_closed || _processing || image.planes.isEmpty) return null;
     _processing = true;
     try {
-      final rotation = InputImageRotationValue.fromRawValue(
-            camera.sensorOrientation,
-          ) ??
-          InputImageRotation.rotation0deg;
+      const orientations = <DeviceOrientation, int>{
+        DeviceOrientation.portraitUp: 0,
+        DeviceOrientation.landscapeLeft: 90,
+        DeviceOrientation.portraitDown: 180,
+        DeviceOrientation.landscapeRight: 270,
+      };
+      final compensation = orientations[deviceOrientation];
+      if (compensation == null) return null;
+      final rotationDegrees = camera.lensDirection == CameraLensDirection.front
+          ? (camera.sensorOrientation + compensation) % 360
+          : (camera.sensorOrientation - compensation + 360) % 360;
+      final rotation = InputImageRotationValue.fromRawValue(rotationDegrees);
+      if (rotation == null) return null;
       final format = InputImageFormatValue.fromRawValue(image.format.raw);
       if (format == null) return null;
 
-      final builder = BytesBuilder(copy: false);
-      for (final plane in image.planes) {
-        builder.add(plane.bytes);
-      }
-      final bytes = builder.takeBytes();
+      // NV21 (Android) and BGRA8888 (iOS) are single-plane formats here.
+      // Reject unexpected multi-plane frames instead of passing malformed data.
+      if (image.planes.length != 1) return null;
+      final plane = image.planes.first;
+      final bytes = plane.bytes;
       final input = InputImage.fromBytes(
         bytes: bytes,
         metadata: InputImageMetadata(
           size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: rotation,
           format: format,
-          bytesPerRow: image.planes.first.bytesPerRow,
+          bytesPerRow: plane.bytesPerRow,
         ),
       );
       final faces = await _detector.processImage(input);
