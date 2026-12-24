@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR="${1:-.}"
+if [[ "$PROJECT_DIR" != "." ]]; then
+  mkdir -p "$PROJECT_DIR"
+  cp -R . "$PROJECT_DIR/"
+  cd "$PROJECT_DIR"
+fi
+
+command -v flutter >/dev/null 2>&1 || {
+  echo "Flutter 3.24+ is required and must be available in PATH." >&2
+  exit 1
+}
+
+echo "Preparing CamStory native scaffolding..."
+if [[ ! -d android || ! -d ios ]]; then
+  flutter create --org app.camstory --project-name camstory \
+    --platforms=android,ios --description "Professional story camera" .
+fi
+
+# Flutter templates differ by version (Groovy vs Kotlin DSL).
+if [[ -f android/app/build.gradle.kts ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("android/app/build.gradle.kts")
+s = p.read_text()
+s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 28")
+s = s.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 35")
+if "abiFilters" not in s:
+    s = s.replace("versionName = flutter.versionName", "versionName = flutter.versionName\n        ndk { abiFilters += listOf(\"arm64-v8a\") }")
+p.write_text(s)
+PY
+elif [[ -f android/app/build.gradle ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("android/app/build.gradle")
+s = p.read_text()
+s = s.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 28")
+s = s.replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 35")
+if "abiFilters" not in s:
+    s = s.replace("versionName flutterVersionName", "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }")
+p.write_text(s)
+PY
+fi
+
+mkdir -p android/app/src/main
+if [[ -f android/app/src/main/AndroidManifest.xml ]]; then
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("android/app/src/main/AndroidManifest.xml")
+s = p.read_text()
+permissions = [
+'    <uses-permission android:name="android.permission.CAMERA" />',
+'    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+]
+for item in permissions:
+    if item not in s:
+        s = s.replace("<manifest ", "<manifest ", 1)
+        pos = s.find(">") + 1
+        s = s[:pos] + "\n" + item + s[pos:]
+p.write_text(s)
+PY
+fi
+
+echo "Running dependency resolution..."
+flutter pub get
+echo "CamStory setup completed."
