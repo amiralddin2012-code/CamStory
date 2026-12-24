@@ -3,8 +3,8 @@ import 'package:camstory/core/ar/face_filter_preset.dart';
 
 void main() {
   group('FaceFilterCatalog', () {
-    test('provides eight original face effects plus the off state', () {
-      expect(FaceFilterCatalog.values, hasLength(9));
+    test('provides sticker and mesh-based beauty effects plus the off state', () {
+      expect(FaceFilterCatalog.values, hasLength(19));
     });
 
     test('all filter identifiers are unique', () {
