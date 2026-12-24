@@ -40,6 +40,26 @@ class AudioEffectCatalog {
       description: 'نطاق صوتي ضيق بطابع إذاعي',
     ),
     AudioEffectPreset(
+      id: 'chorus',
+      name: 'جوقة',
+      description: 'تأخير متغير يمنح الصوت سماكة واتساعاً.',
+    ),
+    AudioEffectPreset(
+      id: 'telephone',
+      name: 'هاتف',
+      description: 'نطاق ترددي ضيق بطابع المكالمات الهاتفية.',
+    ),
+    AudioEffectPreset(
+      id: 'robot',
+      name: 'روبوت',
+      description: 'تعديل حلقي يمنح الصوت طابعاً آلياً.',
+    ),
+    AudioEffectPreset(
+      id: 'distortion',
+      name: 'تشويه',
+      description: 'تشبع أقوى وحدّة صوتية واضحة.',
+    ),
+    AudioEffectPreset(
       id: 'vintage',
       name: 'كلاسيكي',
       description: 'دفء وتشبع صوتي خفيف',
