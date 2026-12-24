@@ -105,7 +105,8 @@ class _FaceStickerPainter extends CustomPainter {
     }
 
     for (final face in faces) {
-      final rect = face.boundingBox;
+      final bounds = face.boundingBox;
+      final rect = Rect.fromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom);
       _drawFacialFeature(canvas, face, rect);
       if (preset.id == 'off') continue;
 
