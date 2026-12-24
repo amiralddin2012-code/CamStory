@@ -25,8 +25,8 @@ from pathlib import Path
 import re
 p = Path("android/app/build.gradle.kts")
 s = p.read_text()
-s = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
-s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
+s = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
+s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -35,8 +35,8 @@ from pathlib import Path
 import re
 p = Path("android/app/build.gradle")
 s = p.read_text()
-s = re.sub(r"namespace\\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
-s = re.sub(r"applicationId\\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
+s = re.sub(r"namespace\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
+s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
 p.write_text(s)
 PY
 fi
