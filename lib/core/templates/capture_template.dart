@@ -102,5 +102,6 @@ abstract final class TemplateCatalog {
 
   static const values = <CaptureTemplate>[
     clean, memory, story, night, social, travel, minimal,
+    birthday, foodie, event,
   ];
 }
