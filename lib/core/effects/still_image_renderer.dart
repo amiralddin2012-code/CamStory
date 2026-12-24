@@ -71,7 +71,6 @@ abstract final class StillImageRenderer {
       template.accent.green,
       template.accent.blue,
     );
-    final shadow = img.ColorRgb8(0, 0, 0);
     final right = image.width - inset - 1;
     final bottom = image.height - inset - 1;
 
@@ -105,10 +104,10 @@ abstract final class StillImageRenderer {
     img.drawString(
       image,
       caption,
-      font: scaledFont,
+      font: font,
       x: textX,
       y: captionY,
-      color: shadow,
+      color: img.ColorRgb8(255, 255, 255),
       wrap: true,
     );
     // A small accent marker reinforces the template even when text is empty.
