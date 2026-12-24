@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +19,9 @@ import '../effects/effect_filter.dart';
 import '../../core/templates/capture_template.dart';
 import '../../core/camera/zoom_presets.dart';
 import '../../core/audio/audio_effect_catalog.dart';
+import '../../core/ar/face_filter_preset.dart';
+import '../../services/face_filter_service.dart';
+import '../effects/face_filter_overlay.dart';
 import '../templates/template_overlay.dart';
 import '../settings/settings_screen.dart';
 
@@ -58,6 +63,10 @@ class _CameraScreenState extends State<CameraScreen>
   bool _soundEffectsEnabled = false;
   String _selectedAudioEffectId = 'original';
   double _effectIntensity = 1.0;
+  FaceFilterPreset _activeFaceFilter = FaceFilterCatalog.off;
+  FaceFilterService? _faceFilterService;
+  List<Face> _detectedFaces = const [];
+  Size? _faceImageSize;
 
   @override
   void initState() {
@@ -70,6 +79,9 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _recordingTimer?.cancel();
+    final faceService = _faceFilterService;
+    _faceFilterService = null;
+    if (faceService != null) unawaited(faceService.close());
     final controller = _controller;
     _controller = null;
     if (controller != null) {
@@ -110,6 +122,8 @@ class _CameraScreenState extends State<CameraScreen>
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
+      _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
+      _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
     });
     await _initializeCamera();
   }
@@ -214,6 +228,9 @@ class _CameraScreenState extends State<CameraScreen>
         camera,
         _resolution,
         enableAudio: _recordVideoAudioEnabled,
+        imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
+            ? ImageFormatGroup.bgra8888
+            : ImageFormatGroup.nv21,
       );
       await candidate.initialize();
       var minZoom = 1.0;
@@ -250,6 +267,9 @@ class _CameraScreenState extends State<CameraScreen>
       });
       if (previous != null && previous != candidate) {
         await previous.dispose();
+      }
+      if (_activeFaceFilter.id != 'off') {
+        unawaited(_startFaceDetection(candidate, camera));
       }
     } catch (error) {
       if (candidate != null) {
@@ -325,6 +345,93 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.activeTemplate', template.id);
     if (!mounted) return;
     setState(() => _activeTemplate = template);
+  }
+
+  Future<void> _selectFaceFilter(FaceFilterPreset preset) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.faceFilter', preset.id);
+    if (!mounted) return;
+    setState(() {
+      _activeFaceFilter = preset;
+      _detectedFaces = const [];
+      _faceImageSize = null;
+    });
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (preset.id == 'off') {
+      await _stopFaceDetection(controller);
+    } else {
+      await _startFaceDetection(controller, controller.description);
+    }
+  }
+
+  Future<void> _startFaceDetection(
+    CameraController controller,
+    CameraDescription camera,
+  ) async {
+    if (_activeFaceFilter.id == 'off' || !controller.value.isInitialized ||
+        controller.value.isStreamingImages) return;
+    _faceFilterService ??= FaceFilterService();
+    try {
+      await controller.startImageStream((CameraImage image) async {
+        final frame = await _faceFilterService?.process(image, camera);
+        if (frame == null || !mounted || !identical(_controller, controller)) return;
+        setState(() {
+          _detectedFaces = frame.faces;
+          _faceImageSize = frame.imageSize;
+        });
+      });
+    } catch (error) {
+      if (mounted) _showSnack('تعذر تشغيل تتبع الوجه على هذا الجهاز: $error');
+    }
+  }
+
+  Future<void> _stopFaceDetection(CameraController controller) async {
+    if (!controller.value.isStreamingImages) return;
+    try {
+      await controller.stopImageStream();
+    } catch (_) {
+      // Camera may already be stopping during a lifecycle transition.
+    }
+    if (mounted) setState(() { _detectedFaces = const []; _faceImageSize = null; });
+  }
+
+  Widget _buildFaceFilterPicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsetsDirectional.only(start: 8, bottom: 3),
+          child: Text('فلاتر الوجه التفاعلية', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
+        SizedBox(height: 42, child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: FaceFilterCatalog.values.map((preset) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: ChoiceChip(
+              avatar: Text(preset.emoji.isEmpty ? '◯' : preset.emoji, style: const TextStyle(fontSize: 15)),
+              label: Text(preset.name),
+              selected: _activeFaceFilter.id == preset.id,
+              onSelected: _isRecording || _isCapturing ? null : (_) => unawaited(_selectFaceFilter(preset)),
+              visualDensity: VisualDensity.compact,
+              labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+              backgroundColor: const Color(0xFF20232D),
+              selectedColor: const Color(0xFF6846D9),
+              side: BorderSide.none,
+            ),
+          )).toList(),
+        )),
+        if (_activeFaceFilter.id != 'off')
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              _detectedFaces.isEmpty ? 'وجّه الكاميرا نحو وجه لعرض الفلتر • معالجة محلية على الجهاز' : 'تم اكتشاف ${_detectedFaces.length} وجه • ${_activeFaceFilter.description}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 9),
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> _saveEffectIntensity(double value) async {
@@ -522,6 +629,8 @@ class _CameraScreenState extends State<CameraScreen>
     }
 
     setState(() => _isCapturing = true);
+    final wasFaceStreamActive = controller.value.isStreamingImages;
+    if (wasFaceStreamActive) await _stopFaceDetection(controller);
     try {
       final file = await controller.takePicture();
       await MediaService.importCapture(
@@ -538,6 +647,9 @@ class _CameraScreenState extends State<CameraScreen>
     } catch (error) {
       _showSnack('Photo capture failed: $error');
     } finally {
+      if (wasFaceStreamActive && mounted && _activeFaceFilter.id != 'off') {
+        await _startFaceDetection(controller, controller.description);
+      }
       if (mounted) setState(() => _isCapturing = false);
     }
   }
@@ -551,6 +663,8 @@ class _CameraScreenState extends State<CameraScreen>
       return;
     }
 
+    final wasFaceStreamActive = controller.value.isStreamingImages;
+    if (wasFaceStreamActive) await _stopFaceDetection(controller);
     try {
       await controller.startVideoRecording();
       if (!mounted) {
@@ -594,6 +708,9 @@ class _CameraScreenState extends State<CameraScreen>
         _recordingStartTime = null;
       });
       if (!silent) _showSnack('Video captured: ${file.name}');
+      if (_activeFaceFilter.id != 'off') {
+        await _startFaceDetection(controller, controller.description);
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -602,6 +719,9 @@ class _CameraScreenState extends State<CameraScreen>
         });
       }
       if (!silent) _showSnack('Recording could not stop: $error');
+      if (_activeFaceFilter.id != 'off') {
+        await _startFaceDetection(controller, controller.description);
+      }
     }
   }
 
@@ -693,6 +813,13 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
               ),
+              if (_activeFaceFilter.id != 'off' && _faceImageSize != null)
+                Positioned.fill(child: FaceFilterOverlay(
+                  faces: _detectedFaces,
+                  sourceSize: _faceImageSize!,
+                  preset: _activeFaceFilter,
+                  mirror: _isFrontCamera,
+                )),
               if (_showGrid) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CameraGridPainter()))),
               const Positioned(top: 8, left: 8, child: FpsCounter()),
               if (_countdownValue > 0) CountdownOverlay(value: _countdownValue),
@@ -736,6 +863,9 @@ class _CameraScreenState extends State<CameraScreen>
             });
           }),
           _buildZoomControls(),
+          _buildFaceFilterPicker(),
+          if (_activeFaceFilter.id != 'off')
+            const Padding(padding: EdgeInsets.only(bottom: 3), child: Text('تأثيرات الوجه تظهر في المعاينة المباشرة حالياً؛ دمجها داخل ملف الصورة والفيديو النهائي قيد التطوير.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 9))),
           _buildAudioOptions(),
           const Padding(
             padding: EdgeInsets.only(top: 2, bottom: 4),
