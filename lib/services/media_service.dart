@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:path_provider/path_provider.dart';
 
+import 'audio_video_effect_service.dart';
+
 import '../core/effects/effect_preset.dart';
 import '../core/effects/still_image_renderer.dart';
 import '../core/templates/capture_template.dart';
@@ -56,6 +58,7 @@ abstract final class MediaService {
     bool preserveOriginal = false,
     int imageQuality = 92,
     double effectIntensity = 1.0,
+    String audioEffectId = 'original',
   }) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
@@ -69,7 +72,18 @@ abstract final class MediaService {
     final destination = File('${directory.path}/${prefix}_$stamp.$extension');
     MediaItem? originalItem;
     if (isVideo) {
-      await source.copy(destination.path);
+      final processedPath = await AudioVideoEffectService.process(
+        sourcePath,
+        effectId: audioEffectId,
+      );
+      try {
+        await File(processedPath).copy(destination.path);
+      } finally {
+        if (processedPath != sourcePath) {
+          final processedFile = File(processedPath);
+          if (await processedFile.exists()) await processedFile.delete();
+        }
+      }
     } else {
       if (preserveOriginal) {
         final original = File('${directory.path}/ORG_$stamp.jpg');
