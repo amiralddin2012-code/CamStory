@@ -89,8 +89,7 @@ if needle not in s:
     match = re.search(r'(\brelease\s*\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "
-            " + needle + s[match.end():]
+    s = s[:match.end()] + "\n            " + needle + s[match.end():]
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -104,8 +103,7 @@ if needle not in s:
     match = re.search(r'(\brelease\s*\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "
-            " + needle + s[match.end():]
+    s = s[:match.end()] + "\n            " + needle + s[match.end():]
 p.write_text(s)
 PY
 fi
