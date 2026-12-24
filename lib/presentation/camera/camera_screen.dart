@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,7 +69,7 @@ class _CameraScreenState extends State<CameraScreen>
   SkinTonePreset _activeSkinTone = SkinToneCatalog.natural;
   double _skinToneIntensity = 0.55;
   FaceFilterService? _faceFilterService;
-  List<Face> _detectedFaces = const [];
+  List<mp.Face> _detectedFaces = const [];
   Size? _faceImageSize;
   ui.Image? _skinMaskImage;
 
@@ -241,7 +241,7 @@ class _CameraScreenState extends State<CameraScreen>
         enableAudio: _recordVideoAudioEnabled,
         imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
             ? ImageFormatGroup.bgra8888
-            : ImageFormatGroup.nv21,
+            : ImageFormatGroup.yuv420,
       );
       await candidate.initialize();
       var minZoom = 1.0;
@@ -316,7 +316,10 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _replaceCamera() async {
     final old = _controller;
     _controller = null;
+    final oldFaceService = _faceFilterService;
+    _faceFilterService = null;
     if (old != null) await old.dispose();
+    if (oldFaceService != null) await oldFaceService.close();
     if (mounted) await _initializeCamera();
   }
 
@@ -365,11 +368,14 @@ class _CameraScreenState extends State<CameraScreen>
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('settings.faceFilter', preset.id);
     if (!mounted) return;
+    final previousMask = _skinMaskImage;
     setState(() {
       _activeFaceFilter = preset;
       _detectedFaces = const [];
       _faceImageSize = null;
+      _skinMaskImage = null;
     });
+    previousMask?.dispose();
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (!_hasActiveFaceEffects) {
@@ -904,8 +910,14 @@ class _CameraScreenState extends State<CameraScreen>
         const SizedBox(width: 4),
       ])),
       Expanded(flex: 2, child: Center(child: LayoutBuilder(builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final sensorRatio = controller.value.aspectRatio;
+        final previewSize = controller.value.previewSize;
+        final isPortrait = MediaQuery.of(context).orientation == Orientation.portrait;
+        final previewWidth = previewSize == null
+            ? constraints.maxWidth
+            : (isPortrait ? previewSize.height : previewSize.width);
+        final previewHeight = previewSize == null
+            ? constraints.maxHeight
+            : (isPortrait ? previewSize.width : previewSize.height);
         return AspectRatio(
           aspectRatio: _aspectRatio,
           child: ClipRRect(
@@ -916,11 +928,15 @@ class _CameraScreenState extends State<CameraScreen>
                 child: FittedBox(
                   fit: BoxFit.cover,
                   child: SizedBox(
-                    width: width,
-                    height: width / sensorRatio,
+                    width: previewWidth,
+                    height: previewHeight,
                     child: TemplateOverlay(
                       template: _activeTemplate,
-                      child: EffectFilter(preset: _activeEffect, intensity: _effectIntensity, child: CameraPreview(controller)),
+                      child: EffectFilter(
+                        preset: _activeEffect,
+                        intensity: _effectIntensity,
+                        child: CameraPreview(controller),
+                      ),
                     ),
                   ),
                 ),
@@ -989,31 +1005,10 @@ class _CameraScreenState extends State<CameraScreen>
           ),
           if (!_isRecording) SizedBox(height: 34, child: ListView(
             scrollDirection: Axis.horizontal,
-            children: TemplateCatalog.values.map((t) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: ChoiceChip(label: Text(t.name), selected: _activeTemplate.id == t.id,
-                onSelected: (_) => setState(() => _activeTemplate = t), visualDensity: VisualDensity.compact),
-            )).toList(),
-          )),
-          if (!_isRecording) SizedBox(height: 34, child: ListView(
-            scrollDirection: Axis.horizontal,
             children: EffectCatalog.values.map((p) => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: ChoiceChip(label: Text(p.name), selected: _activeEffect.id == p.id,
                 onSelected: (_) => unawaited(_selectVisualEffect(p)), visualDensity: VisualDensity.compact),
-            )).toList(),
-          )),
-          if (!_isRecording) SizedBox(height: 34, child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: TemplateCatalog.values.map((template) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: ChoiceChip(
-                avatar: Icon(Icons.auto_awesome, size: 13, color: template.accent),
-                label: Text(template.name),
-                selected: _activeTemplate.id == template.id,
-                onSelected: (_) => unawaited(_selectCaptureTemplate(template)),
-                visualDensity: VisualDensity.compact,
-              ),
             )).toList(),
           )),
           if (!_isRecording && _activeEffect.id != EffectCatalog.neutral.id)
@@ -1035,6 +1030,19 @@ class _CameraScreenState extends State<CameraScreen>
                 SizedBox(width: 34, child: Text('${(_effectIntensity * 100).round()}%', style: const TextStyle(color: Colors.white, fontSize: 10))),
               ]),
             ),
+          if (!_isRecording) SizedBox(height: 34, child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: TemplateCatalog.values.map((template) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: ChoiceChip(
+                avatar: Icon(Icons.auto_awesome, size: 13, color: template.accent),
+                label: Text(template.name),
+                selected: _activeTemplate.id == template.id,
+                onSelected: (_) => unawaited(_selectCaptureTemplate(template)),
+                visualDensity: VisualDensity.compact,
+              ),
+            )).toList(),
+          )),
           if (!_isRecording) ResolutionSelector(current: _resolution, onChanged: (v) => unawaited(_changeResolution(v))),
           const SizedBox(height: 4),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
