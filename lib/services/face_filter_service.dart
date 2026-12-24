@@ -27,18 +27,40 @@ class FaceFilterService {
   Future<mp.FaceDetector>? _detectorFuture;
   bool _processing = false;
   bool _closed = false;
+  bool? _detectorHasSegmentation;
+  DateTime? _lastSegmentationAt;
 
-  Future<mp.FaceDetector> _detectorFor(CameraDescription camera) {
-    return _detectorFuture ??= _createDetector(camera);
+  Future<mp.FaceDetector> _detectorFor(
+    CameraDescription camera, {
+    required bool withSegmentation,
+  }) async {
+    if (_detectorFuture != null &&
+        _detectorHasSegmentation == withSegmentation) {
+      return _detectorFuture!;
+    }
+    final previous = _detectorFuture;
+    _detectorFuture = null;
+    _detectorHasSegmentation = null;
+    if (previous != null) {
+      await (await previous).dispose();
+    }
+    _detectorHasSegmentation = withSegmentation;
+    return _detectorFuture = _createDetector(
+      camera,
+      withSegmentation: withSegmentation,
+    );
   }
 
-  Future<mp.FaceDetector> _createDetector(CameraDescription camera) async {
+  Future<mp.FaceDetector> _createDetector(
+    CameraDescription camera, {
+    required bool withSegmentation,
+  }) async {
     final model = camera.lensDirection == CameraLensDirection.front
         ? mp.FaceDetectionModel.frontCamera
         : mp.FaceDetectionModel.backCamera;
-    final segmentation = mp.SegmentationConfig(
-      model: mp.SegmentationModel.multiclass,
-    );
+    final segmentation = withSegmentation
+        ? mp.SegmentationConfig(model: mp.SegmentationModel.multiclass)
+        : null;
     try {
       // Prefer LiteRT CompiledModel for GPU/NPU acceleration on supported
       // phones; the runtime keeps CPU as its fallback accelerator.
@@ -46,8 +68,8 @@ class FaceFilterService {
         model: model,
         enableTracking: true,
         minFacePresenceConfidence: 0.0,
-        withSegmentation: true,
-        segmentationConfig: segmentation,
+        withSegmentation: withSegmentation,
+        if (segmentation != null) segmentationConfig: segmentation,
         useCompiledModel: true,
       );
     } catch (error) {
@@ -60,8 +82,8 @@ class FaceFilterService {
         model: model,
         enableTracking: true,
         minFacePresenceConfidence: 0.0,
-        withSegmentation: true,
-        segmentationConfig: segmentation,
+        withSegmentation: withSegmentation,
+        if (segmentation != null) segmentationConfig: segmentation,
         useCompiledModel: false,
       );
     }
@@ -83,18 +105,29 @@ class FaceFilterService {
         isFrontCamera: camera.lensDirection == CameraLensDirection.front,
         deviceOrientation: deviceOrientation,
       );
-      const maxDimension = 640;
+      // Keep face tracking responsive while avoiding the full-resolution
+      // segmentation workload on every camera callback.
+      const maxDimension = 512;
       final imageSize = mp.detectionSize(
         width: image.width,
         height: image.height,
         rotation: rotation,
         maxDim: maxDimension,
       );
-      final detector = await _detectorFor(camera);
+      final detector = await _detectorFor(
+        camera,
+        withSegmentation: includeSkinMask,
+      );
 
       List<mp.Face> faces;
       ui.Image? skinMask;
-      if (includeSkinMask) {
+      final now = DateTime.now();
+      final runSegmentation = includeSkinMask &&
+          (_lastSegmentationAt == null ||
+              now.difference(_lastSegmentationAt!) >=
+                  const Duration(milliseconds: 280));
+      if (runSegmentation) {
+        _lastSegmentationAt = now;
         final preparedFrame = mp.prepareCameraFrameFromImage(
           image,
           rotation: rotation,
@@ -202,6 +235,7 @@ class FaceFilterService {
     }
     final detectorFuture = _detectorFuture;
     _detectorFuture = null;
+    _detectorHasSegmentation = null;
     if (detectorFuture != null) {
       final detector = await detectorFuture;
       await detector.dispose();
