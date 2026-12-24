@@ -18,6 +18,27 @@ class EffectPreset {
   final List<double> matrix;
 
   ColorFilter get colorFilter => ColorFilter.matrix(matrix);
+
+  /// Blend this look with the neutral identity matrix.
+  /// 0.0 keeps the source unchanged; 1.0 applies the full preset.
+  List<double> matrixAt(double intensity) {
+    final amount = intensity.clamp(0.0, 1.0).toDouble();
+    const identity = <double>[
+      1, 0, 0, 0, 0,
+      0, 1, 0, 0, 0,
+      0, 0, 1, 0, 0,
+      0, 0, 0, 1, 0,
+    ];
+    return List<double>.generate(
+      20,
+      (index) => identity[index] +
+          (matrix[index] - identity[index]) * amount,
+      growable: false,
+    );
+  }
+
+  ColorFilter colorFilterAt(double intensity) =>
+      ColorFilter.matrix(matrixAt(intensity));
 }
 
 abstract final class EffectCatalog {
@@ -125,6 +146,54 @@ abstract final class EffectCatalog {
       0.90, 0.04, 0.03, 0, 16,
       0.03, 0.90, 0.03, 0, 16,
       0.02, 0.04, 0.88, 0, 18,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const soft = EffectPreset(
+    id: 'soft',
+    name: 'Soft',
+    description: 'Gentle low-contrast pastel finish.',
+    matrix: <double>[
+      0.94, 0.03, 0.03, 0, 9,
+      0.03, 0.94, 0.03, 0, 9,
+      0.03, 0.03, 0.94, 0, 9,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const teal = EffectPreset(
+    id: 'teal',
+    name: 'Teal & Gold',
+    description: 'Teal shadows with warm highlights.',
+    matrix: <double>[
+      1.08, 0.02, -0.04, 0, 2,
+      0.01, 1.00, 0.02, 0, 1,
+      -0.02, 0.08, 1.08, 0, 2,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const noir = EffectPreset(
+    id: 'noir',
+    name: 'Noir',
+    description: 'High-contrast black and white.',
+    matrix: <double>[
+      0.30, 0.59, 0.11, 0, -12,
+      0.30, 0.59, 0.11, 0, -12,
+      0.30, 0.59, 0.11, 0, -12,
+      0, 0, 0, 1, 0,
+    ],
+  );
+
+  static const pastel = EffectPreset(
+    id: 'pastel',
+    name: 'Pastel',
+    description: 'Bright airy colors with softened contrast.',
+    matrix: <double>[
+      0.92, 0.04, 0.04, 0, 13,
+      0.04, 0.92, 0.04, 0, 13,
+      0.04, 0.04, 0.92, 0, 13,
       0, 0, 0, 1, 0,
     ],
   );
