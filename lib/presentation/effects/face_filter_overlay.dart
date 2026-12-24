@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 import 'package:flutter/material.dart';
+import 'package:flutter_litert/flutter_litert.dart' show CoverFitTransform;
 
 import '../../core/ar/face_filter_preset.dart';
 import '../../core/ar/skin_tone_preset.dart';
@@ -74,18 +75,22 @@ class _FaceStickerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = (size.width / sourceSize.width)
-        .clamp(size.height / sourceSize.height, double.infinity).toDouble();
-    final dx = (size.width - sourceSize.width * scale) / 2;
-    final dy = (size.height - sourceSize.height * scale) / 2;
+    final transform = CoverFitTransform.cover(
+      sourceWidth: sourceSize.width,
+      sourceHeight: sourceSize.height,
+      viewWidth: size.width,
+      viewHeight: size.height,
+      mirror: mirror,
+    );
 
     canvas.save();
-    if (mirror) {
-      canvas.translate(size.width, 0);
-      canvas.scale(-1, 1);
+    canvas.translate(transform.offsetX, transform.offsetY);
+    if (transform.mirror) {
+      canvas.translate(transform.scale * sourceSize.width, 0);
+      canvas.scale(-transform.scale, transform.scale);
+    } else {
+      canvas.scale(transform.scale);
     }
-    canvas.translate(dx, dy);
-    canvas.scale(scale);
 
     // The painter is a transparent overlay above the camera texture. Use
     // srcOver after applying the alpha mask; softLight on a transparent
