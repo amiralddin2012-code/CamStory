@@ -48,6 +48,37 @@ void main() {
     expect(img.decodeImage(story), isNotNull);
   });
 
+
+  test('bakes monochrome effect into saved JPEG pixels', () {
+    final source = img.Image(width: 64, height: 64);
+    img.fill(source, color: img.ColorRgb8(220, 40, 20));
+
+    final rendered = StillImageRenderer.renderJpeg(
+      sourceBytes: img.encodePng(source),
+      effect: EffectCatalog.mono,
+      template: TemplateCatalog.clean,
+      quality: 100,
+    );
+    final decoded = img.decodeImage(rendered)!;
+    final pixel = decoded.getPixel(32, 32);
+
+    expect((pixel.r - pixel.g).abs(), lessThan(18));
+    expect((pixel.g - pixel.b).abs(), lessThan(18));
+  });
+
+  test('does not crash when a template is applied to a tiny image', () {
+    final source = img.Image(width: 12, height: 10);
+    img.fill(source, color: img.ColorRgb8(30, 40, 50));
+
+    final rendered = StillImageRenderer.renderJpeg(
+      sourceBytes: img.encodePng(source),
+      effect: EffectCatalog.neutral,
+      template: TemplateCatalog.memory,
+    );
+
+    expect(img.decodeImage(rendered), isNotNull);
+  });
+
   test('rejects invalid JPEG input', () {
     expect(
       () => StillImageRenderer.renderJpeg(
