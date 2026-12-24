@@ -34,3 +34,6 @@ Captured files are produced by the camera plugin in the app's temporary/cache lo
 - `camstory-icon-2-camera.svg`: mascot with camera
 - `camstory-icon-3-pro.svg`: Pro mascot
 - `camstory-icon-4-ring.svg`: circular badge
+
+## CI build
+GitHub Actions checks out the `main` branch explicitly before running analysis, tests, and the ARM64 release APK build.
