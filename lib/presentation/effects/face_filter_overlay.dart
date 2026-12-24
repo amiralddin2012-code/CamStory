@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:face_detection_tflite/face_detection_tflite.dart' as mp;
+import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 import 'package:flutter/material.dart';
 
 import '../../core/ar/face_filter_preset.dart';
