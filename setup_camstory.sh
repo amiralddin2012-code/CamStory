@@ -148,6 +148,11 @@ p.write_text(s)
 PY
 fi
 
+# The LiteRT multiclass segmentation plugin requires iOS 15+.
+if [[ -f ios/Podfile ]]; then
+  sed -i -E "s/platform :ios, '[0-9.]+/platform :ios, '15.0/" ios/Podfile
+fi
+
 # iOS camera/microphone purpose strings and ARM64 deployment target.
 if [[ -f ios/Runner.xcodeproj/project.pbxproj ]]; then
   python3 - <<'PY'
