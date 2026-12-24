@@ -20,6 +20,7 @@ import '../../core/templates/capture_template.dart';
 import '../../core/camera/zoom_presets.dart';
 import '../../core/audio/audio_effect_catalog.dart';
 import '../../core/ar/face_filter_preset.dart';
+import '../../core/ar/skin_tone_preset.dart';
 import '../../services/face_filter_service.dart';
 import '../effects/face_filter_overlay.dart';
 import '../templates/template_overlay.dart';
@@ -64,6 +65,8 @@ class _CameraScreenState extends State<CameraScreen>
   String _selectedAudioEffectId = 'original';
   double _effectIntensity = 1.0;
   FaceFilterPreset _activeFaceFilter = FaceFilterCatalog.off;
+  SkinTonePreset _activeSkinTone = SkinToneCatalog.natural;
+  double _skinToneIntensity = 0.55;
   FaceFilterService? _faceFilterService;
   List<Face> _detectedFaces = const [];
   Size? _faceImageSize;
@@ -123,6 +126,8 @@ class _CameraScreenState extends State<CameraScreen>
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
       _activeFaceFilter = FaceFilterCatalog.byId(prefs.getString('settings.faceFilter') ?? 'off');
+      _activeSkinTone = SkinToneCatalog.byId(prefs.getString('settings.skinTone') ?? 'off');
+      _skinToneIntensity = (prefs.getDouble('settings.skinToneIntensity') ?? 0.55).clamp(0.0, 1.0).toDouble();
     });
     await _initializeCamera();
   }
@@ -268,7 +273,7 @@ class _CameraScreenState extends State<CameraScreen>
       if (previous != null && previous != candidate) {
         await previous.dispose();
       }
-      if (_activeFaceFilter.id != 'off') {
+      if (_hasActiveFaceEffects) {
         unawaited(_startFaceDetection(candidate, camera));
       }
     } catch (error) {
@@ -347,6 +352,9 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _activeTemplate = template);
   }
 
+  bool get _hasActiveFaceEffects =>
+      _activeFaceFilter.id != 'off' || _activeSkinTone.id != 'off';
+
   Future<void> _selectFaceFilter(FaceFilterPreset preset) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('settings.faceFilter', preset.id);
@@ -358,18 +366,41 @@ class _CameraScreenState extends State<CameraScreen>
     });
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (preset.id == 'off') {
+    if (!_hasActiveFaceEffects) {
       await _stopFaceDetection(controller);
     } else {
       await _startFaceDetection(controller, controller.description);
     }
   }
 
+  Future<void> _selectSkinTone(SkinTonePreset preset) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.skinTone', preset.id);
+    if (!mounted) return;
+    setState(() {
+      _activeSkinTone = preset;
+      _detectedFaces = const [];
+      _faceImageSize = null;
+    });
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (!_hasActiveFaceEffects) {
+      await _stopFaceDetection(controller);
+    } else {
+      await _startFaceDetection(controller, controller.description);
+    }
+  }
+
+  Future<void> _saveSkinToneIntensity(double value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('settings.skinToneIntensity', value.clamp(0.0, 1.0).toDouble());
+  }
+
   Future<void> _startFaceDetection(
     CameraController controller,
     CameraDescription camera,
   ) async {
-    if (_activeFaceFilter.id == 'off' || !controller.value.isInitialized ||
+    if (!_hasActiveFaceEffects || !controller.value.isInitialized ||
         controller.value.isStreamingImages) return;
     _faceFilterService ??= FaceFilterService();
     try {
@@ -428,6 +459,60 @@ class _CameraScreenState extends State<CameraScreen>
             padding: const EdgeInsets.only(top: 2),
             child: Text(
               _detectedFaces.isEmpty ? 'وجّه الكاميرا نحو وجه لعرض الفلتر • معالجة محلية على الجهاز' : 'تم اكتشاف ${_detectedFaces.length} وجه • ${_activeFaceFilter.description}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 9),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSkinTonePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsetsDirectional.only(start: 8, bottom: 3),
+          child: Text('لون البشرة', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
+        SizedBox(height: 42, child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: SkinToneCatalog.values.map((tone) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: ChoiceChip(
+              avatar: tone.id == 'off'
+                  ? const Icon(Icons.block, size: 15)
+                  : CircleAvatar(radius: 8, backgroundColor: tone.color),
+              label: Text(tone.name),
+              selected: _activeSkinTone.id == tone.id,
+              onSelected: _isRecording || _isCapturing ? null : (_) => unawaited(_selectSkinTone(tone)),
+              visualDensity: VisualDensity.compact,
+              labelStyle: const TextStyle(color: Colors.white, fontSize: 10),
+              backgroundColor: const Color(0xFF20232D),
+              selectedColor: const Color(0xFF6846D9),
+              side: BorderSide.none,
+            ),
+          )).toList(),
+        )),
+        if (_activeSkinTone.id != 'off') ...[
+          Row(children: [
+            const Text('شدة اللون', style: TextStyle(color: Colors.white54, fontSize: 10)),
+            Expanded(child: Slider(
+              value: _skinToneIntensity,
+              min: 0,
+              max: 1,
+              divisions: 20,
+              onChanged: _isRecording || _isCapturing ? null : (value) => setState(() => _skinToneIntensity = value),
+              onChangeEnd: _saveSkinToneIntensity,
+            )),
+            Text('${(_skinToneIntensity * 100).round()}%', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+          ]),
+        ],
+        if (_activeSkinTone.id != 'off')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              _detectedFaces.isEmpty ? 'اختر درجة اللون ووجّه الكاميرا نحو وجهك' : '${_activeSkinTone.description} • معالجة محلية على الجهاز',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 9),
             ),
@@ -818,11 +903,13 @@ class _CameraScreenState extends State<CameraScreen>
                   ),
                 ),
               ),
-              if (_activeFaceFilter.id != 'off' && _faceImageSize != null)
+              if (_hasActiveFaceEffects && _faceImageSize != null)
                 Positioned.fill(child: FaceFilterOverlay(
                   faces: _detectedFaces,
                   sourceSize: _faceImageSize!,
                   preset: _activeFaceFilter,
+                  skinTone: _activeSkinTone,
+                  skinIntensity: _skinToneIntensity,
                   mirror: _isFrontCamera,
                 )),
               if (_showGrid) const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _CameraGridPainter()))),
@@ -869,8 +956,9 @@ class _CameraScreenState extends State<CameraScreen>
           }),
           _buildZoomControls(),
           _buildFaceFilterPicker(),
-          if (_activeFaceFilter.id != 'off')
-            const Padding(padding: EdgeInsets.only(bottom: 3), child: Text('تأثيرات الوجه تظهر في المعاينة المباشرة حالياً؛ دمجها داخل ملف الصورة والفيديو النهائي قيد التطوير.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 9))),
+          _buildSkinTonePicker(),
+          if (_hasActiveFaceEffects)
+            const Padding(padding: EdgeInsets.only(bottom: 3), child: Text('تأثيرات الوجه والبشرة تظهر في المعاينة المباشرة؛ دمجها في ملفات الصور والفيديو قيد التطوير.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 9))),
           _buildAudioOptions(),
           const Padding(
             padding: EdgeInsets.only(top: 2, bottom: 4),
