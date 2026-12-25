@@ -21,21 +21,23 @@ if [[ ! -d android || ! -d ios ]]; then
     --platforms=android,ios --description "Professional story camera" .
 fi
 
-# Android package identity, minimum/target SDK and ARM64-only output.
+# Android package identity, SDK levels and ARM64-only output.
+# compileSdk 36 is required by the current AndroidX lifecycle dependency
+# pulled in by file_picker. targetSdk remains 35 to avoid opting into
+# Android 16 runtime behavior until it is explicitly validated.
 if [[ -f android/app/build.gradle.kts ]]; then
   python3 - <<'PY'
 from pathlib import Path
 import re
 p = Path("android/app/build.gradle.kts")
 s = p.read_text()
-s = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
-s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
-s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 28', s)
-s = re.sub(r'targetSdk\s*=\s*flutter\.targetSdkVersion', 'targetSdk = 35', s)
-# Force the ABI filter even when Flutter's generated template already
-# contains a broader default filter. Keep this inside defaultConfig.
+s = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "app.camstory.camera"', s, count=1)
+s = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "app.camstory.camera"', s, count=1)
+s = re.sub(r'compileSdk\\s*=\\s*(?:flutter\\.compileSdkVersion|[0-9]+)', 'compileSdk = 36', s, count=1)
+s = re.sub(r'minSdk\\s*=\\s*flutter\\.minSdkVersion', 'minSdk = 28', s)
+s = re.sub(r'targetSdk\\s*=\\s*flutter\\.targetSdkVersion', 'targetSdk = 35', s)
 s = re.sub(
-    r'ndk\s*\{[^}]*abiFilters[^}]*\}',
+    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
     'ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
     s,
     count=1,
@@ -43,7 +45,7 @@ s = re.sub(
 if "abiFilters" not in s:
     s = s.replace(
         "versionName = flutter.versionName",
-        'versionName = flutter.versionName\n        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
+        'versionName = flutter.versionName\\n        ndk { abiFilters.clear(); abiFilters.add("arm64-v8a") }',
         1,
     )
 p.write_text(s)
@@ -54,12 +56,13 @@ from pathlib import Path
 import re
 p = Path("android/app/build.gradle")
 s = p.read_text()
-s = re.sub(r"namespace\s+['\"][^'\"]+['\"]", "namespace 'app.camstory.camera'", s, count=1)
-s = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", "applicationId 'app.camstory.camera'", s, count=1)
-s = re.sub(r"minSdkVersion\s+flutter\.minSdkVersion", "minSdkVersion 28", s)
-s = re.sub(r"targetSdkVersion\s+flutter\.targetSdkVersion", "targetSdkVersion 35", s)
+s = re.sub(r"namespace\\s+['\\"][^'\\"]+['\\"]", "namespace 'app.camstory.camera'", s, count=1)
+s = re.sub(r"applicationId\\s+['\\"][^'\\"]+['\\"]", "applicationId 'app.camstory.camera'", s, count=1)
+s = re.sub(r"compileSdkVersion\\s+(?:flutter\\.compileSdkVersion|[0-9]+)", "compileSdkVersion 36", s, count=1)
+s = re.sub(r"minSdkVersion\\s+flutter\\.minSdkVersion", "minSdkVersion 28", s)
+s = re.sub(r"targetSdkVersion\\s+flutter\\.targetSdkVersion", "targetSdkVersion 35", s)
 s = re.sub(
-    r'ndk\s*\{[^}]*abiFilters[^}]*\}',
+    r'ndk\\s*\\{[^}]*abiFilters[^}]*\\}',
     "ndk { abiFilters.clear(); abiFilters.add('arm64-v8a') }",
     s,
     count=1,
@@ -67,7 +70,7 @@ s = re.sub(
 if "abiFilters" not in s:
     s = s.replace(
         "versionName flutterVersionName",
-        "versionName flutterVersionName\n        ndk { abiFilters 'arm64-v8a' }",
+        "versionName flutterVersionName\\n        ndk { abiFilters 'arm64-v8a' }",
         1,
     )
 p.write_text(s)
@@ -86,10 +89,10 @@ p = Path("android/app/build.gradle.kts")
 s = p.read_text()
 needle = 'signingConfig = signingConfigs.getByName("debug")'
 if needle not in s:
-    match = re.search(r'(\brelease\s*\{)', s)
+    match = re.search(r'(\\brelease\\s*\\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "\n            " + needle + s[match.end():]
+    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
 p.write_text(s)
 PY
 elif [[ -f android/app/build.gradle ]]; then
@@ -100,10 +103,10 @@ p = Path("android/app/build.gradle")
 s = p.read_text()
 needle = "signingConfig signingConfigs.debug"
 if needle not in s:
-    match = re.search(r'(\brelease\s*\{)', s)
+    match = re.search(r'(\\brelease\\s*\\{)', s)
     if not match:
         raise SystemExit("Could not locate Android release build type for signing.")
-    s = s[:match.end()] + "\n            " + needle + s[match.end():]
+    s = s[:match.end()] + "\\n            " + needle + s[match.end():]
 p.write_text(s)
 PY
 fi
@@ -138,17 +141,18 @@ for permission in (
     '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
 ):
     if permission not in s:
-        s = s.replace("<application", permission + "\n    <application", 1)
+        s = s.replace("<application", permission + "\\n    <application", 1)
 for feature in (
     '    <uses-feature android:name="android.hardware.camera.any" android:required="false" />',
     '    <uses-feature android:name="android.hardware.microphone" android:required="false" />',
 ):
     if feature not in s:
         marker = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
-        s = s.replace(marker, marker + "\n" + feature, 1)
+        s = s.replace(marker, marker + "\\n" + feature, 1)
 p.write_text(s)
 PY
 fi
+
 
 # The LiteRT multiclass segmentation plugin requires iOS 15+.
 if [[ -f ios/Podfile ]]; then
@@ -164,7 +168,7 @@ p = Path("ios/Runner.xcodeproj/project.pbxproj")
 s = p.read_text()
 s = re.sub(r"IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;", s)
 if "ARCHS = arm64;" not in s:
-    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.5;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;\n\t\t\t\tARCHS = arm64;")
+    s = s.replace("IPHONEOS_DEPLOYMENT_TARGET = 15.5;", "IPHONEOS_DEPLOYMENT_TARGET = 15.5;\\n\\t\\t\\t\\tARCHS = arm64;")
 p.write_text(s)
 PY
 fi
@@ -217,7 +221,6 @@ XML
 from pathlib import Path
 p = Path("android/app/src/main/AndroidManifest.xml")
 s = p.read_text()
-s = s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher"')
 if 'android:icon=' not in s:
     s = s.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
 if 'android:roundIcon=' not in s:
