@@ -22,13 +22,19 @@ class MainActivity : FlutterActivity() {
             }
             val path = call.argument<String>("path")
             val effectId = call.argument<String>("effectId") ?: "original"
+            val musicPath = call.argument<String>("musicPath")
+            val musicMode = call.argument<String>("musicMode") ?: "mix"
+            val microphoneGain = call.argument<Double>("microphoneGain") ?: 1.0
+            val musicGain = call.argument<Double>("musicGain") ?: 0.35
             if (path.isNullOrBlank()) {
                 result.error("invalid_path", "A source video path is required.", null)
                 return@setMethodCallHandler
             }
             audioWorker.execute {
                 try {
-                    val processed = AudioVideoProcessor.process(this, path, effectId)
+                    val processed = AudioVideoProcessor.process(
+                        this, path, effectId, musicPath, musicMode, microphoneGain, musicGain
+                    )
                     Handler(Looper.getMainLooper()).post { result.success(processed) }
                 } catch (error: Throwable) {
                     Handler(Looper.getMainLooper()).post {
