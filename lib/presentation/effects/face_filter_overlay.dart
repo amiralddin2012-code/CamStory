@@ -97,7 +97,7 @@ class _FaceStickerPainter extends CustomPainter {
     // srcOver after applying the alpha mask; softLight on a transparent
     // CustomPaint layer made the previous skin tint effectively invisible.
     if (skinTone.id != 'off' && skinIntensity > 0 && skinMask != null) {
-      final strength = (0.12 + skinIntensity * 0.48).clamp(0.0, 0.60).toDouble();
+      final strength = (0.06 + skinIntensity * 0.22).clamp(0.0, 0.28).toDouble();
       final tint = skinTone.color.withValues(alpha: strength);
       canvas.drawImageRect(
         skinMask!,
@@ -171,7 +171,7 @@ class _FaceStickerPainter extends CustomPainter {
           break;
         case 'cool':
         case 'sunglasses':
-          _drawGlasses(canvas, rect);
+          _drawGlasses(canvas, face, rect);
           break;
         case 'beauty_glow':
           // The skin segmentation glow is rendered once above the face loop.
@@ -572,30 +572,106 @@ class _FaceStickerPainter extends CustomPainter {
     painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
   }
 
-  void _drawGlasses(Canvas canvas, Rect face) {
-    final paint = Paint()
+  void _drawGlasses(Canvas canvas, mp.Face trackedFace, Rect face) {
+    final leftEye = trackedFace.getContour(mp.FaceContourType.leftEye);
+    final rightEye = trackedFace.getContour(mp.FaceContourType.rightEye);
+    if (leftEye == null || rightEye == null ||
+        leftEye.length < 5 || rightEye.length < 5) {
+      _drawFallbackGlasses(canvas, face);
+      return;
+    }
+
+    Rect contourBounds(List<dynamic> points) {
+      var left = points.first.x.toDouble();
+      var right = left;
+      var top = points.first.y.toDouble();
+      var bottom = top;
+      for (final point in points.skip(1)) {
+        final x = point.x.toDouble();
+        final y = point.y.toDouble();
+        left = math.min(left, x);
+        right = math.max(right, x);
+        top = math.min(top, y);
+        bottom = math.max(bottom, y);
+      }
+      final padX = (right - left) * 0.10;
+      final padY = (bottom - top) * 0.18;
+      return Rect.fromLTRB(left - padX, top - padY, right + padX, bottom + padY);
+    }
+
+    final leftLens = contourBounds(leftEye);
+    final rightLens = contourBounds(rightEye);
+    final stroke = Paint()
+      ..color = preset.accent.withValues(alpha: 0.96)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (face.width * 0.018).clamp(1.2, 3.2).toDouble()
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()
+      ..color = preset.accent.withValues(alpha: 0.24)
+      ..style = PaintingStyle.fill;
+
+    for (final contour in [leftEye, rightEye]) {
+      final path = _closedPath(contour);
+      canvas.drawPath(path, fill);
+      canvas.drawPath(path, stroke);
+    }
+
+    final bridgeY = (leftLens.center.dy + rightLens.center.dy) / 2;
+    final bridge = Path()
+      ..moveTo(leftLens.right, bridgeY)
+      ..quadraticBezierTo(
+        (leftLens.right + rightLens.left) / 2,
+        bridgeY - face.height * 0.025,
+        rightLens.left,
+        bridgeY,
+      );
+    canvas.drawPath(bridge, stroke);
+
+    final templePaint = Paint()
+      ..color = preset.accent.withValues(alpha: 0.82)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (face.width * 0.012).clamp(0.9, 2.2).toDouble()
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(leftLens.left, leftLens.center.dy),
+      Offset(face.left - face.width * 0.035, leftLens.center.dy - face.height * 0.025),
+      templePaint,
+    );
+    canvas.drawLine(
+      Offset(rightLens.right, rightLens.center.dy),
+      Offset(face.right + face.width * 0.035, rightLens.center.dy - face.height * 0.025),
+      templePaint,
+    );
+  }
+
+  void _drawFallbackGlasses(Canvas canvas, Rect face) {
+    final stroke = Paint()
       ..color = preset.accent
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (face.width * 0.025).clamp(1.5, 4.0).toDouble();
+      ..strokeWidth = (face.width * 0.018).clamp(1.2, 3.2).toDouble();
     final y = face.top + face.height * 0.39;
-    final lensWidth = face.width * 0.31;
-    final lensHeight = face.height * 0.17;
+    final width = face.width * 0.30;
+    final height = face.height * 0.16;
     final left = Rect.fromCenter(
       center: Offset(face.center.dx - face.width * 0.18, y),
-      width: lensWidth,
-      height: lensHeight,
+      width: width,
+      height: height,
     );
     final right = Rect.fromCenter(
       center: Offset(face.center.dx + face.width * 0.18, y),
-      width: lensWidth,
-      height: lensHeight,
+      width: width,
+      height: height,
     );
-    canvas.drawRRect(RRect.fromRectAndRadius(left, const Radius.circular(12)), paint);
-    canvas.drawRRect(RRect.fromRectAndRadius(right, const Radius.circular(12)), paint);
-    final fill = Paint()..color = preset.accent.withValues(alpha: 0.20);
-    canvas.drawRRect(RRect.fromRectAndRadius(left, const Radius.circular(12)), fill);
-    canvas.drawRRect(RRect.fromRectAndRadius(right, const Radius.circular(12)), fill);
-    canvas.drawLine(Offset(left.right, y), Offset(right.left, y), paint);
+    for (final lens in [left, right]) {
+      final rrect = RRect.fromRectAndRadius(
+        lens,
+        Radius.circular((height * 0.25).clamp(3.0, 12.0)),
+      );
+      canvas.drawRRect(rrect, Paint()..color = preset.accent.withValues(alpha: 0.20));
+      canvas.drawRRect(rrect, stroke);
+    }
+    canvas.drawLine(Offset(left.right, y), Offset(right.left, y), stroke);
   }
 
   @override
