@@ -3,8 +3,11 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
+
+import '../engine/algorithms/background_math.dart';
 
 /// Produces a soft person-alpha mask for the live camera preview.
 /// Frames are processed locally on-device and throttled to protect the UI.
@@ -39,14 +42,26 @@ class BackgroundSegmentationService {
       final pixelCount = mask.width * mask.height;
       if (confidences.length < pixelCount) return null;
 
+      final confidenceBytes = Uint8List(pixelCount);
+      for (var i = 0; i < pixelCount; i++) {
+        confidenceBytes[i] =
+            (confidences[i].clamp(0.0, 1.0) * 255).round().toInt();
+      }
+      // Refine confidence edges away from the UI isolate. This suppresses
+      // isolated mask noise and softens hair/shoulder boundaries before the
+      // preview's backdrop blur is applied.
+      final refinedMask = await compute(_refineBackgroundMask, <String, Object>{
+        'mask': confidenceBytes,
+        'width': mask.width,
+        'height': mask.height,
+      });
       final rgba = Uint8List(pixelCount * 4);
       for (var i = 0; i < pixelCount; i++) {
         final offset = i * 4;
         rgba[offset] = 255;
         rgba[offset + 1] = 255;
         rgba[offset + 2] = 255;
-        rgba[offset + 3] =
-            (confidences[i].clamp(0.0, 1.0) * 255).round();
+        rgba[offset + 3] = refinedMask[i];
       }
       final completer = Completer<ui.Image>();
       ui.decodeImageFromPixels(
@@ -173,4 +188,15 @@ class BackgroundSegmentationService {
     }
     await _segmenter.close();
   }
+}
+
+Uint8List _refineBackgroundMask(Map<String, Object> input) {
+  return BackgroundMath.refineMask(
+    mask: input['mask']! as Uint8List,
+    width: input['width']! as int,
+    height: input['height']! as int,
+    blurRadius: 1,
+    lowThreshold: 28,
+    highThreshold: 220,
+  );
 }
