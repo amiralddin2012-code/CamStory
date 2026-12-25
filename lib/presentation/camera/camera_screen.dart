@@ -40,8 +40,9 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
-  // 2 cm in Flutter logical pixels (160 dp per inch).
-  static const double _selfieFlashFrameThickness = 2 * 160 / 2.54;
+  // Keep the screen-flash ring slim; a 2 cm inset was shrinking the actual
+  // camera preview dramatically on phones with limited vertical space.
+  static const double _selfieFlashFrameThickness = 5.0;
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   bool _isInitializing = true;
@@ -1195,8 +1196,8 @@ class _CameraScreenState extends State<CameraScreen>
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: [BoxShadow(color: _selfieFlashColor.withValues(alpha: 0.72), blurRadius: 24, spreadRadius: 2)],
               );
-        // Keep the requested video ratio on the inner camera window while
-        // sizing the surrounding screen-flash frame independently.
+        // Reserve only a narrow 5 dp ring for the screen flash. The flash is
+        // decorative lighting around the preview, not a second camera frame.
         final frameThickness = flashActive ? _selfieFlashFrameThickness : 0.0;
         final availableInnerWidth = math.max(
           1.0,
