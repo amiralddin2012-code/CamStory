@@ -72,7 +72,8 @@ class AudioPreviewEngine {
           0.08 * math.sin(2 * math.pi * 930 * t);
       samples[i] = ((fundamental + harmonic) * envelope * 10500)
           .round()
-          .clamp(-32768, 32767);
+          .clamp(-32768, 32767)
+          .toInt();
     }
     return samples;
   }
