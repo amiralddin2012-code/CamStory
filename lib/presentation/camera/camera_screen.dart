@@ -86,6 +86,7 @@ class _CameraScreenState extends State<CameraScreen>
   double _microphoneGain = 1.0;
   double _musicGain = 0.35;
   bool _musicPreviewing = false;
+  bool _backgroundMusicEnabled = true;
   final AudioPreviewEngine _audioPreviewEngine = AudioPreviewEngine();
   double _effectIntensity = 1.0;
   FaceFilterPreset _activeFaceFilter = FaceFilterCatalog.off;
@@ -171,6 +172,7 @@ class _CameraScreenState extends State<CameraScreen>
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
       _backgroundMusicPath = savedMusicPath;
       _backgroundMusicName = prefs.getString('settings.backgroundMusicName') ?? '';
+      _backgroundMusicEnabled = prefs.getBool('settings.backgroundMusicEnabled') ?? true;
       _musicMode = prefs.getString('settings.musicMode') == 'replace' ? 'replace' : 'mix';
       _microphoneGain = (prefs.getDouble('settings.microphoneGain') ?? 1.0).clamp(0.0, 2.0).toDouble();
       _musicGain = (prefs.getDouble('settings.musicGain') ?? 0.35).clamp(0.0, 2.0).toDouble();
@@ -256,7 +258,7 @@ class _CameraScreenState extends State<CameraScreen>
           capture.path,
           isVideo: true,
           audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
-          backgroundMusicPath: _backgroundMusicPath,
+          backgroundMusicPath: _backgroundMusicEnabled ? _backgroundMusicPath : null,
           musicMode: _musicMode,
           microphoneGain: _microphoneGain,
           musicGain: _musicGain,
@@ -931,10 +933,12 @@ class _CameraScreenState extends State<CameraScreen>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('settings.backgroundMusicPath', destination.path);
       await prefs.setString('settings.backgroundMusicName', selected.name);
+      await prefs.setBool('settings.backgroundMusicEnabled', true);
       if (!mounted) return;
       setState(() {
         _backgroundMusicPath = destination.path;
         _backgroundMusicName = selected.name;
+        _backgroundMusicEnabled = true;
         _musicPreviewing = false;
       });
       _showSnack('تم اختيار الموسيقى. يمكنك معاينتها قبل التسجيل.');
@@ -968,14 +972,34 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _clearBackgroundMusic() async {
     await _audioPreviewEngine.stop();
+    final oldPath = _backgroundMusicPath;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('settings.backgroundMusicPath');
     await prefs.remove('settings.backgroundMusicName');
+    await prefs.remove('settings.backgroundMusicEnabled');
+    if (oldPath != null) {
+      final oldFile = File(oldPath);
+      if (await oldFile.exists()) await oldFile.delete();
+    }
     if (mounted) {
       setState(() {
         _backgroundMusicPath = null;
         _backgroundMusicName = '';
+        _backgroundMusicEnabled = true;
         _musicPreviewing = false;
+      });
+    }
+  }
+
+
+  Future<void> _setBackgroundMusicEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('settings.backgroundMusicEnabled', enabled);
+    if (!enabled) await _audioPreviewEngine.stop();
+    if (mounted) {
+      setState(() {
+        _backgroundMusicEnabled = enabled;
+        if (!enabled) _musicPreviewing = false;
       });
     }
   }
@@ -1056,6 +1080,13 @@ class _CameraScreenState extends State<CameraScreen>
             ),
           ]),
           if (_backgroundMusicPath != null) ...[
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: _backgroundMusicEnabled,
+              title: const Text('إدراج الموسيقى في الفيديو', style: TextStyle(color: Colors.white, fontSize: 11)),
+              onChanged: _isRecording || _isCapturing ? null : _setBackgroundMusicEnabled,
+            ),
             Text(
               _backgroundMusicName,
               maxLines: 1,
