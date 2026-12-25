@@ -57,6 +57,14 @@ abstract final class FaceFilterCatalog {
     id: 'sparkle', name: 'توهج', emoji: '🌟', secondaryEmoji: '✨',
     description: 'نجوم متلألئة حول الوجه', accent: Color(0xFFFFE28A),
   );
+  static const sunglasses = FaceFilterPreset(
+    id: 'sunglasses', name: 'نظارات شمسية', emoji: '🕶️',
+    description: 'نظارات شمسية تتبع موضع العينين', accent: Color(0xFF78D8FF),
+  );
+  static const beautyGlow = FaceFilterPreset(
+    id: 'beauty_glow', name: 'إشراقة الجمال', emoji: '✨',
+    description: 'توهج ناعم يتبع قناع البشرة الحقيقي', accent: Color(0xFFFFD6A5),
+  );
 
   static const eyesBlue = FaceFilterPreset(
     id: 'eyes_blue', name: 'عيون زرقاء', emoji: '🔵',
@@ -111,6 +119,7 @@ abstract final class FaceFilterCatalog {
 
   static const values = <FaceFilterPreset>[
     off, puppy, cat, crown, hearts, butterfly, alien, cool, sparkle,
+    sunglasses, beautyGlow,
     eyesBlue, eyesGreen, eyesHazel, eyesViolet, eyesBig, eyesSmall,
     noseSlim, noseButton, lipsGloss, lipsPlump,
   ];
