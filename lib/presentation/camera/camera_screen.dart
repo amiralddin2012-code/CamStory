@@ -21,6 +21,7 @@ import '../effects/effect_filter.dart';
 import '../../core/templates/capture_template.dart';
 import '../../core/camera/zoom_presets.dart';
 import '../../core/audio/audio_effect_catalog.dart';
+import '../../core/audio/audio_preview_engine.dart';
 import '../../core/ar/face_filter_preset.dart';
 import '../../core/ar/skin_tone_preset.dart';
 import '../../services/face_filter_service.dart';
@@ -76,6 +77,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _recordVideoAudioEnabled = true;
   bool _soundEffectsEnabled = false;
   String _selectedAudioEffectId = 'original';
+  final AudioPreviewEngine _audioPreviewEngine = AudioPreviewEngine();
   double _effectIntensity = 1.0;
   FaceFilterPreset _activeFaceFilter = FaceFilterCatalog.off;
   SkinTonePreset _activeSkinTone = SkinToneCatalog.natural;
@@ -99,6 +101,7 @@ class _CameraScreenState extends State<CameraScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_audioPreviewEngine.dispose());
     _recordingTimer?.cancel();
     final faceService = _faceFilterService;
     _faceFilterService = null;
@@ -866,6 +869,12 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setString('settings.audioEffect', preset.id);
     if (!mounted) return;
     setState(() => _selectedAudioEffectId = preset.id);
+    try {
+      await _audioPreviewEngine.initialize();
+      await _audioPreviewEngine.previewEffect(preset.id);
+    } catch (error) {
+      _showSnack('تعذر تشغيل معاينة المؤثر الصوتي: $error');
+    }
     await _playSelectionFeedback();
   }
 
@@ -925,7 +934,7 @@ class _CameraScreenState extends State<CameraScreen>
             const Padding(
               padding: EdgeInsets.only(top: 5),
               child: Text(
-                'تُطبّق مؤثرات الصوت على مسار AAC بعد التسجيل في Android مع إبقاء مسار الفيديو دون إعادة ترميز.',
+                'اضغط على أي مؤثر لسماع عينة صوتية معالجة قبل التسجيل. تُطبّق المعالجة أيضاً على صوت الفيديو بعد التسجيل في Android.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.amberAccent, fontSize: 10),
               ),
