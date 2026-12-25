@@ -59,6 +59,10 @@ abstract final class MediaService {
     int imageQuality = 92,
     double effectIntensity = 1.0,
     String audioEffectId = 'original',
+    String? backgroundMusicPath,
+    String musicMode = 'mix',
+    double microphoneGain = 1.0,
+    double musicGain = 0.35,
   }) async {
     final source = File(sourcePath);
     if (!await source.exists()) {
@@ -75,6 +79,10 @@ abstract final class MediaService {
       final processedPath = await AudioVideoEffectService.process(
         sourcePath,
         effectId: audioEffectId,
+        musicPath: backgroundMusicPath,
+        musicMode: musicMode,
+        microphoneGain: microphoneGain,
+        musicGain: musicGain,
       );
       try {
         await File(processedPath).copy(destination.path);
