@@ -35,7 +35,7 @@ abstract final class BackgroundMath {
       for (var x = 0; x < width; x++) {
         var sum = 0;
         for (var k = -blurRadius; k <= blurRadius; k++) {
-          final sx = (x + k).clamp(0, width - 1);
+          final sx = (x + k).clamp(0, width - 1).toInt();
           sum += mask[row + sx] * weights[k + blurRadius];
         }
         horizontal[row + x] = (sum / weightSum).round();
@@ -45,7 +45,7 @@ abstract final class BackgroundMath {
       for (var x = 0; x < width; x++) {
         var sum = 0;
         for (var k = -blurRadius; k <= blurRadius; k++) {
-          final sy = (y + k).clamp(0, height - 1);
+          final sy = (y + k).clamp(0, height - 1).toInt();
           sum += horizontal[sy * width + x] * weights[k + blurRadius];
         }
         output[y * width + x] = _smooth(
@@ -81,7 +81,7 @@ abstract final class BackgroundMath {
         output[offset + channel] = (
           foreground[offset + channel] * alpha +
           background[offset + channel] * inverse
-        ).round().clamp(0, 255);
+        ).round().clamp(0, 255).toInt();
       }
     }
     return output;
@@ -98,7 +98,7 @@ abstract final class BackgroundMath {
   static int _smooth(int value, int low, int high) {
     final t = ((value - low) / (high - low)).clamp(0.0, 1.0);
     final eased = t * t * (3.0 - 2.0 * t);
-    return (eased * 255).round().clamp(0, 255);
+    return (eased * 255).round().clamp(0, 255).toInt();
   }
 
   static void _validateMask(Uint8List mask, int width, int height) {
