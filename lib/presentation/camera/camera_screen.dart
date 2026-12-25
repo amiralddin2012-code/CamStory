@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'widgets/countdown_overlay.dart';
 import 'widgets/fps_counter.dart';
@@ -77,6 +80,12 @@ class _CameraScreenState extends State<CameraScreen>
   bool _recordVideoAudioEnabled = true;
   bool _soundEffectsEnabled = false;
   String _selectedAudioEffectId = 'original';
+  String? _backgroundMusicPath;
+  String _backgroundMusicName = '';
+  String _musicMode = 'mix';
+  double _microphoneGain = 1.0;
+  double _musicGain = 0.35;
+  bool _musicPreviewing = false;
   final AudioPreviewEngine _audioPreviewEngine = AudioPreviewEngine();
   double _effectIntensity = 1.0;
   FaceFilterPreset _activeFaceFilter = FaceFilterCatalog.off;
@@ -135,6 +144,12 @@ class _CameraScreenState extends State<CameraScreen>
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     final videoQuality = prefs.getString('settings.videoQuality') ?? '1080p';
+    var savedMusicPath = prefs.getString('settings.backgroundMusicPath');
+    if (savedMusicPath != null && !await File(savedMusicPath).exists()) {
+      savedMusicPath = null;
+      await prefs.remove('settings.backgroundMusicPath');
+      await prefs.remove('settings.backgroundMusicName');
+    }
     _resolution = switch (videoQuality) {
       '720p' => ResolutionPreset.medium,
       '1440p' => ResolutionPreset.veryHigh,
@@ -154,6 +169,11 @@ class _CameraScreenState extends State<CameraScreen>
       _recordVideoAudioEnabled = prefs.getBool('settings.videoAudioEnabled') ?? true;
       _soundEffectsEnabled = prefs.getBool('settings.soundEffectsEnabled') ?? false;
       _selectedAudioEffectId = AudioEffectCatalog.byId(prefs.getString('settings.audioEffect') ?? 'original').id;
+      _backgroundMusicPath = savedMusicPath;
+      _backgroundMusicName = prefs.getString('settings.backgroundMusicName') ?? '';
+      _musicMode = prefs.getString('settings.musicMode') == 'replace' ? 'replace' : 'mix';
+      _microphoneGain = (prefs.getDouble('settings.microphoneGain') ?? 1.0).clamp(0.0, 2.0).toDouble();
+      _musicGain = (prefs.getDouble('settings.musicGain') ?? 0.35).clamp(0.0, 2.0).toDouble();
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
@@ -174,6 +194,12 @@ class _CameraScreenState extends State<CameraScreen>
       'Max' => ResolutionPreset.max,
       _ => ResolutionPreset.high,
     };
+    var savedMusicPath = prefs.getString('settings.backgroundMusicPath');
+    if (savedMusicPath != null && !await File(savedMusicPath).exists()) {
+      savedMusicPath = null;
+      await prefs.remove('settings.backgroundMusicPath');
+      await prefs.remove('settings.backgroundMusicName');
+    }
     setState(() {
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
@@ -189,6 +215,11 @@ class _CameraScreenState extends State<CameraScreen>
       _selectedAudioEffectId = AudioEffectCatalog.byId(
         prefs.getString('settings.audioEffect') ?? 'original',
       ).id;
+      _backgroundMusicPath = savedMusicPath;
+      _backgroundMusicName = prefs.getString('settings.backgroundMusicName') ?? '';
+      _musicMode = prefs.getString('settings.musicMode') == 'replace' ? 'replace' : 'mix';
+      _microphoneGain = (prefs.getDouble('settings.microphoneGain') ?? 1.0).clamp(0.0, 2.0).toDouble();
+      _musicGain = (prefs.getDouble('settings.musicGain') ?? 0.35).clamp(0.0, 2.0).toDouble();
       _effectIntensity = (prefs.getDouble('settings.effectIntensity') ?? 1.0).clamp(0.0, 1.0).toDouble();
       _activeEffect = EffectCatalog.byId(prefs.getString('settings.activeEffect') ?? 'neutral');
       _activeTemplate = TemplateCatalog.byId(prefs.getString('settings.activeTemplate') ?? 'clean');
@@ -225,6 +256,10 @@ class _CameraScreenState extends State<CameraScreen>
           capture.path,
           isVideo: true,
           audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
+          backgroundMusicPath: _backgroundMusicPath,
+          musicMode: _musicMode,
+          microphoneGain: _microphoneGain,
+          musicGain: _musicGain,
         );
       }
     } catch (_) {
@@ -863,6 +898,111 @@ class _CameraScreenState extends State<CameraScreen>
     await prefs.setDouble('settings.effectIntensity', value.clamp(0.0, 1.0).toDouble());
   }
 
+
+  Future<void> _pickBackgroundMusic() async {
+    if (_isRecording || _isCapturing) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final selected = result.files.single;
+      final sourcePath = selected.path;
+      if (sourcePath == null || sourcePath.isEmpty) {
+        _showSnack('تعذر الوصول إلى ملف الموسيقى المحدد.');
+        return;
+      }
+      final source = File(sourcePath);
+      if (!await source.exists()) {
+        _showSnack('ملف الموسيقى غير موجود.');
+        return;
+      }
+      final support = await getApplicationSupportDirectory();
+      final musicDirectory = Directory('${support.path}/CamStory/music');
+      await musicDirectory.create(recursive: true);
+      final extension = (selected.extension ?? 'audio')
+          .replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+      final safeName = selected.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final destination = File(
+        '${musicDirectory.path}/music_${DateTime.now().microsecondsSinceEpoch}_${safeName.isEmpty ? 'track' : safeName}',
+      );
+      await _audioPreviewEngine.stop();
+      await source.copy(destination.path);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('settings.backgroundMusicPath', destination.path);
+      await prefs.setString('settings.backgroundMusicName', selected.name);
+      if (!mounted) return;
+      setState(() {
+        _backgroundMusicPath = destination.path;
+        _backgroundMusicName = selected.name;
+        _musicPreviewing = false;
+      });
+      _showSnack('تم اختيار الموسيقى. يمكنك معاينتها قبل التسجيل.');
+    } catch (error) {
+      _showSnack('تعذر اختيار الموسيقى: $error');
+    }
+  }
+
+  Future<void> _toggleBackgroundMusicPreview() async {
+    final path = _backgroundMusicPath;
+    if (path == null || path.isEmpty) return;
+    if (_musicPreviewing) {
+      await _audioPreviewEngine.stop();
+      if (mounted) setState(() => _musicPreviewing = false);
+      return;
+    }
+    try {
+      await _audioPreviewEngine.initialize();
+      if (mounted) setState(() => _musicPreviewing = true);
+      unawaited(_audioPreviewEngine.playFile(path).catchError((Object error) {
+        if (mounted) {
+          setState(() => _musicPreviewing = false);
+          _showSnack('تعذرت معاينة الموسيقى: $error');
+        }
+      }));
+    } catch (error) {
+      if (mounted) setState(() => _musicPreviewing = false);
+      _showSnack('تعذرت معاينة الموسيقى: $error');
+    }
+  }
+
+  Future<void> _clearBackgroundMusic() async {
+    await _audioPreviewEngine.stop();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('settings.backgroundMusicPath');
+    await prefs.remove('settings.backgroundMusicName');
+    if (mounted) {
+      setState(() {
+        _backgroundMusicPath = null;
+        _backgroundMusicName = '';
+        _musicPreviewing = false;
+      });
+    }
+  }
+
+  Future<void> _setMusicMode(String value) async {
+    if (value != 'mix' && value != 'replace') return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('settings.musicMode', value);
+    if (mounted) setState(() => _musicMode = value);
+  }
+
+  Future<void> _setAudioGain({required bool music, required double value}) async {
+    final gain = value.clamp(0.0, 2.0).toDouble();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(music ? 'settings.musicGain' : 'settings.microphoneGain', gain);
+    if (!mounted) return;
+    setState(() {
+      if (music) {
+        _musicGain = gain;
+      } else {
+        _microphoneGain = gain;
+      }
+    });
+  }
+
   Future<void> _selectAudioEffect(String effectId) async {
     final preset = AudioEffectCatalog.byId(effectId);
     final prefs = await SharedPreferences.getInstance();
@@ -904,6 +1044,89 @@ class _CameraScreenState extends State<CameraScreen>
             subtitle: const Text('تشغيل أو كتم صوت الميكروفون في تسجيل الفيديو', style: TextStyle(color: Colors.white54, fontSize: 10)),
             onChanged: _isRecording || _isCapturing ? null : (value) => unawaited(_setVideoAudioEnabled(value)),
           ),
+          const Divider(color: Colors.white12, height: 12),
+          Row(children: [
+            const Icon(Icons.music_note_rounded, color: Colors.white70, size: 18),
+            const SizedBox(width: 7),
+            const Expanded(
+              child: Text('الموسيقى الخلفية', style: TextStyle(color: Colors.white, fontSize: 12)),
+            ),
+            TextButton.icon(
+              onPressed: _isRecording || _isCapturing ? null : _pickBackgroundMusic,
+              icon: const Icon(Icons.library_music_outlined, size: 16),
+              label: const Text('اختيار'),
+            ),
+          ]),
+          if (_backgroundMusicPath != null) ...[
+            Text(
+              _backgroundMusicName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 10),
+            ),
+            Row(children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _toggleBackgroundMusicPreview,
+                icon: Icon(_musicPreviewing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
+                    color: Colors.white),
+                tooltip: _musicPreviewing ? 'إيقاف المعاينة' : 'معاينة الموسيقى',
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: _isRecording || _isCapturing ? null : _clearBackgroundMusic,
+                child: const Text('إزالة', style: TextStyle(color: Colors.redAccent, fontSize: 11)),
+              ),
+            ]),
+            Row(children: [
+              const Text('طريقة الدمج', style: TextStyle(color: Colors.white70, fontSize: 10)),
+              const Spacer(),
+              DropdownButton<String>(
+                value: _musicMode,
+                dropdownColor: const Color(0xFF20232D),
+                style: const TextStyle(color: Colors.white, fontSize: 11),
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'mix', child: Text('مزج مع صوت الميكروفون')),
+                  DropdownMenuItem(value: 'replace', child: Text('استبدال الصوت الأصلي')),
+                ],
+                onChanged: _isRecording || _isCapturing
+                    ? null
+                    : (value) { if (value != null) unawaited(_setMusicMode(value)); },
+              ),
+            ]),
+            if (_musicMode == 'mix') ...[
+              Row(children: [
+                const SizedBox(width: 74, child: Text('الميكروفون', style: TextStyle(color: Colors.white54, fontSize: 10))),
+                Expanded(child: Slider(
+                  value: _microphoneGain,
+                  min: 0,
+                  max: 2,
+                  divisions: 40,
+                  onChanged: _isRecording || _isCapturing ? null : (value) => setState(() => _microphoneGain = value),
+                  onChangeEnd: (value) => unawaited(_setAudioGain(music: false, value: value)),
+                )),
+                Text('${(_microphoneGain * 100).round()}%', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+              ]),
+            ],
+            Row(children: [
+              const SizedBox(width: 74, child: Text('الموسيقى', style: TextStyle(color: Colors.white54, fontSize: 10))),
+              Expanded(child: Slider(
+                value: _musicGain,
+                min: 0,
+                max: 2,
+                divisions: 40,
+                onChanged: _isRecording || _isCapturing ? null : (value) => setState(() => _musicGain = value),
+                onChangeEnd: (value) => unawaited(_setAudioGain(music: true, value: value)),
+              )),
+              Text('${(_musicGain * 100).round()}%', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+            ]),
+            const Text(
+              'تُكرر الموسيقى تلقائياً حتى نهاية الفيديو وتُدمج في ملف MP4 بعد التسجيل.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.amberAccent, fontSize: 10),
+            ),
+          ],
           SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -1144,6 +1367,10 @@ class _CameraScreenState extends State<CameraScreen>
         file.path,
         isVideo: true,
         audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
+        backgroundMusicPath: _backgroundMusicPath,
+        musicMode: _musicMode,
+        microphoneGain: _microphoneGain,
+        musicGain: _musicGain,
       );
       if (!mounted) return;
       setState(() {
