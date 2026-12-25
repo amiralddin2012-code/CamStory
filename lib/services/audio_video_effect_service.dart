@@ -11,13 +11,27 @@ abstract final class AudioVideoEffectService {
   static Future<String> process(
     String sourcePath, {
     required String effectId,
+    String? musicPath,
+    String musicMode = 'mix',
+    double microphoneGain = 1.0,
+    double musicGain = 0.35,
   }) async {
-    if (effectId == 'original' || !Platform.isAndroid) return sourcePath;
+    if ((effectId == 'original' && (musicPath == null || musicPath.isEmpty)) ||
+        !Platform.isAndroid) {
+      if (musicPath != null && musicPath.isNotEmpty && !Platform.isAndroid) {
+        throw UnsupportedError('Background music export is currently supported on Android only.');
+      }
+      return sourcePath;
+    }
     final output = await _channel.invokeMethod<String>(
       'processVideoAudio',
       <String, Object>{
         'path': sourcePath,
         'effectId': effectId,
+        'musicPath': musicPath,
+        'musicMode': musicMode,
+        'microphoneGain': microphoneGain,
+        'musicGain': musicGain,
       },
     );
     if (output == null || output.isEmpty || !await File(output).exists()) {
