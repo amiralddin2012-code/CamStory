@@ -115,8 +115,10 @@ class _FaceStickerPainter extends CustomPainter {
     }
 
     for (final face in faces) {
-      final bounds = face.boundingBox;
-      final rect = Rect.fromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom);
+      // Use the smoothed face mesh for sticker bounds as well as contours.
+      // The detector bounding box is raw and jitters even when landmarks have
+      // already passed through FaceSmoother.
+      final rect = _faceBounds(face);
       final leftEye = face.getContour(mp.FaceContourType.leftEye);
       final rightEye = face.getContour(mp.FaceContourType.rightEye);
       var roll = 0.0;
@@ -186,6 +188,30 @@ class _FaceStickerPainter extends CustomPainter {
       canvas.restore();
     }
     canvas.restore();
+  }
+
+  Rect _faceBounds(mp.Face face) {
+    final points = face.mesh?.points;
+    if (points == null || points.isEmpty) {
+      return face.boundingBox;
+    }
+    var left = points.first.x.toDouble();
+    var right = left;
+    var top = points.first.y.toDouble();
+    var bottom = top;
+    for (final point in points.skip(1)) {
+      final x = point.x.toDouble();
+      final y = point.y.toDouble();
+      if (!x.isFinite || !y.isFinite) continue;
+      left = math.min(left, x);
+      right = math.max(right, x);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y);
+    }
+    if (!left.isFinite || !top.isFinite || right <= left || bottom <= top) {
+      return face.boundingBox;
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
   }
 
   Offset _contourCenter(List<dynamic> points) {
