@@ -76,7 +76,7 @@ class FaceSmoother {
       final filters = track.filters.putIfAbsent(
         i,
         () => [
-          OneEuroFilter(minCutoff: 1.0, beta: 0.10, dCutoff: 1.0),
+          OneEuroFilter(minCutoff: 1.6, beta: 0.32, dCutoff: 1.0),
           OneEuroFilter(minCutoff: 1.0, beta: 0.10, dCutoff: 1.0),
         ],
       );
