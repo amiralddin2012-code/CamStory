@@ -922,8 +922,6 @@ class _CameraScreenState extends State<CameraScreen>
       final support = await getApplicationSupportDirectory();
       final musicDirectory = Directory('${support.path}/CamStory/music');
       await musicDirectory.create(recursive: true);
-      final extension = (selected.extension ?? 'audio')
-          .replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
       final safeName = selected.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
       final destination = File(
         '${musicDirectory.path}/music_${DateTime.now().microsecondsSinceEpoch}_${safeName.isEmpty ? 'track' : safeName}',
