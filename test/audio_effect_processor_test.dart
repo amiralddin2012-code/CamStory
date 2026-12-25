@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:camstory/core/audio/audio_effect_catalog.dart';
 import 'package:camstory/core/audio/audio_effect_processor.dart';
+import 'package:camstory/core/audio/audio_mix_processor.dart';
 
 void main() {
   group('AudioEffectCatalog', () {
@@ -59,4 +60,78 @@ void main() {
       );
     });
   });
+
+  group('AudioMixProcessor', () {
+    test('mixes microphone and music with independent gains', () {
+      final result = AudioMixProcessor.process(
+        microphone: Int16List.fromList([10000, -10000, 20000, -20000]),
+        music: Int16List.fromList([4000, 4000]),
+        targetSamples: 4,
+        channels: 2,
+        mode: AudioMixMode.mix,
+        microphoneGain: 0.5,
+        musicGain: 0.25,
+      );
+      expect(result, orderedEquals([6000, -4000, 11000, -9000]));
+    });
+
+    test('replace mode excludes microphone and repeats music to target length', () {
+      final result = AudioMixProcessor.process(
+        microphone: Int16List.fromList([30000, 30000, 30000, 30000]),
+        music: Int16List.fromList([1000, -1000]),
+        targetSamples: 8,
+        channels: 2,
+        mode: AudioMixMode.replace,
+        microphoneGain: 1,
+        musicGain: 0.5,
+      );
+      expect(result, orderedEquals([500, -500, 500, -500, 500, -500, 500, -500]));
+    });
+
+    test('mix mode pads missing microphone tail with background music', () {
+      final result = AudioMixProcessor.process(
+        microphone: Int16List.fromList([1000, 1000]),
+        music: Int16List.fromList([2000, 2000]),
+        targetSamples: 4,
+        channels: 2,
+        mode: AudioMixMode.mix,
+      );
+      expect(result, orderedEquals([3000, 3000, 2000, 2000]));
+    });
+
+    test('saturates output without overflowing PCM16', () {
+      final result = AudioMixProcessor.process(
+        microphone: Int16List.fromList([30000]),
+        music: Int16List.fromList([30000]),
+        targetSamples: 1,
+        channels: 1,
+        mode: AudioMixMode.mix,
+      );
+      expect(result.single, 32767);
+    });
+
+    test('rejects invalid frame alignment and empty music', () {
+      expect(
+        () => AudioMixProcessor.process(
+          microphone: null,
+          music: Int16List.fromList([1, 2]),
+          targetSamples: 3,
+          channels: 2,
+          mode: AudioMixMode.replace,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => AudioMixProcessor.process(
+          microphone: null,
+          music: Int16List(0),
+          targetSamples: 2,
+          channels: 1,
+          mode: AudioMixMode.replace,
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+
 }
