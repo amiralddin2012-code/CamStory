@@ -175,6 +175,7 @@ class _CameraScreenState extends State<CameraScreen>
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
       _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
+      _selfieFlashIntensity = (prefs.getDouble('settings.selfieFlashIntensity') ?? 0.75).clamp(0.1, 1.0).toDouble();
       _backgroundEffectId = _validBackgroundEffect(prefs.getString('settings.backgroundEffect'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
