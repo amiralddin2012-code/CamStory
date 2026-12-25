@@ -949,11 +949,21 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Widget _buildZoomControls() {
+    // Front selfie camera is capped at 5x; rear camera can reach 10x,
+    // subject to the physical zoom range reported by the device.
+    final requestedLimit = _isFrontCamera ? 5.0 : 10.0;
     final sliderMin = math.max(1.0, _minZoom).toDouble();
-    final sliderMax = math.min(5.0, _maxZoom).toDouble();
-    final canZoom = sliderMax > sliderMin;
-    final value = _currentZoom.clamp(sliderMin, math.max(sliderMin, sliderMax)).toDouble();
-    const marks = <double>[1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
+    final sliderMax = math.min(requestedLimit, _maxZoom).toDouble();
+    final safeMax = math.max(sliderMin, sliderMax);
+    final canZoom = safeMax > sliderMin;
+    final value = _currentZoom.clamp(sliderMin, safeMax).toDouble();
+    final divisions = canZoom
+        ? ((safeMax - sliderMin) / 0.5).round().clamp(1, 18)
+        : null;
+    final marks = List<double>.generate(
+      math.max(1, ((safeMax - sliderMin) / 0.5).floor() + 1),
+      (index) => sliderMin + index * 0.5,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       child: Column(
@@ -978,8 +988,8 @@ class _CameraScreenState extends State<CameraScreen>
             child: Slider(
               value: value,
               min: sliderMin,
-              max: math.max(sliderMin + 0.001, sliderMax),
-              divisions: canZoom ? ((sliderMax - sliderMin) / 0.5).round().clamp(1, 8) : null,
+              max: canZoom ? safeMax : sliderMin + 0.001,
+              divisions: divisions,
               label: '${value.toStringAsFixed(1)}x',
               onChanged: canZoom ? (next) => setState(() => _currentZoom = next) : null,
               onChangeEnd: canZoom ? _applyZoom : null,
@@ -989,7 +999,7 @@ class _CameraScreenState extends State<CameraScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               for (final mark in marks)
-                if (mark >= sliderMin && mark <= sliderMax)
+                if (mark >= sliderMin && mark <= safeMax)
                   Text(mark.toStringAsFixed(1), style: const TextStyle(color: Colors.white54, fontSize: 8))
                 else
                   const SizedBox.shrink(),
