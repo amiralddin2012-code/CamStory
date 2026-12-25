@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
@@ -39,6 +40,8 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
+  // 2 cm in Flutter logical pixels (160 dp per inch).
+  static const double _selfieFlashFrameThickness = 2 * 160 / 2.54;
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   bool _isInitializing = true;
@@ -631,7 +634,7 @@ class _CameraScreenState extends State<CameraScreen>
           _faceFilterService ??= FaceFilterService();
           frame = await _faceFilterService?.process(
             image, camera, controller.value.deviceOrientation,
-            includeSkinMask: _activeSkinTone.id != 'off',
+            includeSkinMask: _activeSkinTone.id != 'off' || _activeFaceFilter.id == 'beauty_glow',
             requireIris: _activeFaceFilter.id.startsWith('eyes_'),
           );
         }
@@ -1182,13 +1185,29 @@ class _CameraScreenState extends State<CameraScreen>
                 borderRadius: BorderRadius.circular(22),
                 boxShadow: [BoxShadow(color: _selfieFlashColor.withValues(alpha: 0.72), blurRadius: 24, spreadRadius: 2)],
               );
-        return AspectRatio(
-          aspectRatio: _aspectRatio,
+        // Keep the requested video ratio on the inner camera window while
+        // sizing the surrounding screen-flash frame independently.
+        final frameThickness = flashActive ? _selfieFlashFrameThickness : 0.0;
+        final availableInnerWidth = math.max(
+          1.0,
+          constraints.maxWidth - frameThickness * 2,
+        ).toDouble();
+        final availableInnerHeight = math.max(
+          1.0,
+          constraints.maxHeight - frameThickness * 2,
+        ).toDouble();
+        final targetRatio = _aspectRatio.clamp(0.25, 3.0).toDouble();
+        final innerSize = availableInnerWidth / availableInnerHeight > targetRatio
+            ? Size(availableInnerHeight * targetRatio, availableInnerHeight)
+            : Size(availableInnerWidth, availableInnerWidth / targetRatio);
+        return SizedBox(
+          width: innerSize.width + frameThickness * 2,
+          height: innerSize.height + frameThickness * 2,
           child: Container(
-            padding: EdgeInsets.all(flashActive ? 5 : 0),
+            padding: EdgeInsets.all(frameThickness),
             decoration: flashActive ? flashDecoration : null,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(flashActive ? 17 : 18),
+              borderRadius: BorderRadius.circular(flashActive ? 28 : 18),
               child: Stack(fit: StackFit.expand, children: [
               ColoredBox(
                 color: const Color(0xFF090A0E),
