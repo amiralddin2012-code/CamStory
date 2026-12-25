@@ -35,6 +35,7 @@ dependencies:
 
   # Audio preview and video playback
   just_audio: ^0.9.42
+  file_picker: ^8.1.7
   audio_session: ^0.1.21
   video_player: ^2.9.2
   url_launcher: ^6.3.1
