@@ -948,7 +948,14 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _applyZoom(double requestedZoom) async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    final zoom = ZoomPresets.clamp(requestedZoom, _minZoom, _maxZoom);
+    // Enforce the product limits for every input path (slider and pinch),
+    // not only the visible slider's range.
+    final maxAllowed = ZoomPresets.capForLens(
+      _maxZoom,
+      frontCamera: _isFrontCamera,
+    );
+    final minAllowed = math.min(_minZoom, maxAllowed).toDouble();
+    final zoom = ZoomPresets.clamp(requestedZoom, minAllowed, maxAllowed);
     try {
       await controller.setZoomLevel(zoom);
       if (mounted) setState(() => _currentZoom = zoom);
