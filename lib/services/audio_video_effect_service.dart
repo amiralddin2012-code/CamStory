@@ -25,7 +25,7 @@ abstract final class AudioVideoEffectService {
     }
     final output = await _channel.invokeMethod<String>(
       'processVideoAudio',
-      <String, Object>{
+      <String, Object?>{
         'path': sourcePath,
         'effectId': effectId,
         'musicPath': musicPath,
