@@ -4,7 +4,7 @@ import 'package:camstory/core/ar/face_filter_preset.dart';
 void main() {
   group('FaceFilterCatalog', () {
     test('provides sticker and mesh-based beauty effects plus the off state', () {
-      expect(FaceFilterCatalog.values, hasLength(19));
+      expect(FaceFilterCatalog.values, hasLength(21));
     });
 
     test('all filter identifiers are unique', () {
@@ -15,6 +15,7 @@ void main() {
     test('includes eye color, eye size, nose and lip enhancement effects', () {
       final ids = FaceFilterCatalog.values.map((preset) => preset.id).toSet();
       expect(ids, containsAll([
+        'sunglasses', 'beauty_glow',
         'eyes_blue', 'eyes_green', 'eyes_hazel', 'eyes_violet',
         'eyes_big', 'eyes_small', 'nose_slim', 'nose_button',
         'lips_gloss', 'lips_plump',
