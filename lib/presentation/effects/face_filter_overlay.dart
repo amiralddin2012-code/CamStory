@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:face_detection_tflite/face_detection_tflite_native.dart' as mp;
@@ -109,9 +110,25 @@ class _FaceStickerPainter extends CustomPainter {
       );
     }
 
+    if (preset.id == 'beauty_glow' && skinMask != null) {
+      _drawBeautyGlow(canvas);
+    }
+
     for (final face in faces) {
       final bounds = face.boundingBox;
       final rect = Rect.fromLTRB(bounds.left, bounds.top, bounds.right, bounds.bottom);
+      final leftEye = face.getContour(mp.FaceContourType.leftEye);
+      final rightEye = face.getContour(mp.FaceContourType.rightEye);
+      var roll = 0.0;
+      if (leftEye != null && rightEye != null && leftEye.isNotEmpty && rightEye.isNotEmpty) {
+        final leftCenter = _contourCenter(leftEye);
+        final rightCenter = _contourCenter(rightEye);
+        roll = math.atan2(rightCenter.dy - leftCenter.dy, rightCenter.dx - leftCenter.dx);
+      }
+      canvas.save();
+      canvas.translate(rect.center.dx, rect.center.dy);
+      canvas.rotate(roll);
+      canvas.translate(-rect.center.dx, -rect.center.dy);
       _drawFacialFeature(canvas, face, rect);
       if (preset.id == 'off') continue;
 
@@ -123,6 +140,7 @@ class _FaceStickerPainter extends CustomPainter {
       final mainY = top - stickerSize * 0.52;
 
       switch (preset.id) {
+        case 'dog':
         case 'puppy':
           _drawAnimalMask(canvas, face, rect, cat: false);
           break;
@@ -149,7 +167,11 @@ class _FaceStickerPainter extends CustomPainter {
           _emoji(canvas, '💫', Offset(centerX + width * 0.42, top + height * 0.18), stickerSize * 0.25);
           break;
         case 'cool':
+        case 'sunglasses':
           _drawGlasses(canvas, rect);
+          break;
+        case 'beauty_glow':
+          // The skin segmentation glow is rendered once above the face loop.
           break;
         case 'sparkle':
           _emoji(canvas, '🌟', Offset(centerX, mainY), stickerSize * 0.62);
@@ -158,8 +180,47 @@ class _FaceStickerPainter extends CustomPainter {
           _emoji(canvas, '✨', Offset(centerX, top + height * 0.82), stickerSize * 0.24);
           break;
       }
+      canvas.restore();
     }
     canvas.restore();
+  }
+
+  Offset _contourCenter(List<dynamic> points) {
+    var x = 0.0;
+    var y = 0.0;
+    for (final point in points) {
+      x += point.x;
+      y += point.y;
+    }
+    return Offset(x / points.length, y / points.length);
+  }
+
+  void _drawBeautyGlow(Canvas canvas) {
+    final mask = skinMask;
+    if (mask == null) return;
+    final source = Rect.fromLTWH(0, 0, mask.width.toDouble(), mask.height.toDouble());
+    final destination = Rect.fromLTWH(0, 0, sourceSize.width, sourceSize.height);
+    final tint = const Color(0xFFFFD6A5).withValues(alpha: 0.42);
+    canvas.saveLayer(destination, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10));
+    canvas.drawImageRect(
+      mask,
+      source,
+      destination,
+      Paint()
+        ..colorFilter = ColorFilter.mode(tint, BlendMode.srcIn)
+        ..blendMode = BlendMode.screen
+        ..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
+    canvas.drawImageRect(
+      mask,
+      source,
+      destination,
+      Paint()
+        ..colorFilter = ColorFilter.mode(tint.withValues(alpha: 0.20), BlendMode.srcIn)
+        ..blendMode = BlendMode.srcOver
+        ..filterQuality = FilterQuality.medium,
+    );
   }
 
   void _drawAnimalMask(
