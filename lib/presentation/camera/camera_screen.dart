@@ -42,7 +42,7 @@ class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
   // Keep the screen-flash ring slim; a 2 cm inset was shrinking the actual
   // camera preview dramatically on phones with limited vertical space.
-  static const double _selfieFlashFrameThickness = 5.0;
+  static const double _selfieFlashFrameThickness = 12.0;
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   bool _isInitializing = true;
@@ -51,6 +51,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isFrontCamera = false;
   bool _selfieFlashEnabled = false;
   String _selfieFlashColorId = 'white';
+  double _selfieFlashIntensity = 0.75;
   String _backgroundEffectId = 'off';
   int _countdownValue = 0;
   Timer? _recordingTimer;
@@ -141,6 +142,7 @@ class _CameraScreenState extends State<CameraScreen>
       _captureTimerSeconds = prefs.getInt('settings.timer') ?? 0;
       _selfieFlashEnabled = prefs.getBool('settings.selfieFlashEnabled') ?? false;
       _selfieFlashColorId = _validSelfieFlashColor(prefs.getString('settings.selfieFlashColor'));
+      _selfieFlashIntensity = (prefs.getDouble('settings.selfieFlashIntensity') ?? 0.75).clamp(0.1, 1.0).toDouble();
       _backgroundEffectId = _validBackgroundEffect(prefs.getString('settings.backgroundEffect'));
       _showGrid = prefs.getBool('settings.grid') ?? true;
       _hapticsEnabled = prefs.getBool('settings.haptics') ?? true;
@@ -273,7 +275,30 @@ class _CameraScreenState extends State<CameraScreen>
             ? ImageFormatGroup.bgra8888
             : ImageFormatGroup.yuv420,
       );
-      await candidate.initialize();
+      try {
+        await candidate.initialize();
+      } on CameraException catch (error) {
+        final unsupportedCombination =
+            error.description?.contains('No supported surface combination') == true ||
+            error.description?.contains('IllegalArgumentException') == true;
+        if (!unsupportedCombination || _resolution == ResolutionPreset.low) rethrow;
+        // Some Android camera devices reject the requested preview/JPEG
+        // surface combination at HD sizes. Retry with a conservative stream.
+        await candidate.dispose();
+        candidate = CameraController(
+          camera,
+          ResolutionPreset.low,
+          enableAudio: _recordVideoAudioEnabled,
+          imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
+              ? ImageFormatGroup.bgra8888
+              : ImageFormatGroup.yuv420,
+        );
+        await candidate.initialize();
+        _resolution = ResolutionPreset.low;
+        if (mounted) {
+          _showSnack('تم تشغيل الكاميرا بدقة متوافقة مع الجهاز لتجنب تعارض أسطح التصوير.');
+        }
+      }
       final previewSize = candidate.value.previewSize;
       final cameraOrientation = candidate.value.deviceOrientation;
       final isPortraitCamera = cameraOrientation == DeviceOrientation.portraitUp ||
@@ -436,6 +461,14 @@ class _CameraScreenState extends State<CameraScreen>
     setState(() => _selfieFlashEnabled = enabled);
   }
 
+  Future<void> _setSelfieFlashIntensity(double value) async {
+    final intensity = value.clamp(0.1, 1.0).toDouble();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('settings.selfieFlashIntensity', intensity);
+    if (!mounted) return;
+    setState(() => _selfieFlashIntensity = intensity);
+  }
+
   Future<void> _setSelfieFlashColor(String colorId) async {
     final safeColor = _validSelfieFlashColor(colorId);
     final prefs = await SharedPreferences.getInstance();
@@ -465,7 +498,19 @@ class _CameraScreenState extends State<CameraScreen>
           subtitle: const Text('إضاءة شاشة حول نافذة المعاينة الأمامية', style: TextStyle(color: Colors.white54, fontSize: 10)),
           onChanged: _isRecording || _isCapturing ? null : (value) => unawaited(_setSelfieFlash(value)),
         ),
-        if (_selfieFlashEnabled)
+        if (_selfieFlashEnabled) ...[
+          Row(children: [
+            const Text('شدة الإضاءة', style: TextStyle(color: Colors.white70, fontSize: 10)),
+            Expanded(child: Slider(
+              value: _selfieFlashIntensity,
+              min: 0.1,
+              max: 1.0,
+              divisions: 18,
+              onChanged: _isRecording || _isCapturing ? null : (value) => setState(() => _selfieFlashIntensity = value),
+              onChangeEnd: _setSelfieFlashIntensity,
+            )),
+            Text('${(_selfieFlashIntensity * 100).round()}%', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+          ]),
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -489,6 +534,7 @@ class _CameraScreenState extends State<CameraScreen>
               side: BorderSide.none,
             )).toList(),
           ),
+        ],
       ],
     );
   }
@@ -902,63 +948,52 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Widget _buildZoomControls() {
-    final presets = ZoomPresets.supported(_minZoom, _maxZoom);
-    final canZoom = _maxZoom > _minZoom;
+    final sliderMin = math.max(1.0, _minZoom).toDouble();
+    final sliderMax = math.min(5.0, _maxZoom).toDouble();
+    final canZoom = sliderMax > sliderMin;
+    final value = _currentZoom.clamp(sliderMin, math.max(sliderMin, sliderMax)).toDouble();
+    const marks = <double>[1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const SizedBox(
-                width: 54,
-                child: Text('التقريب', style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                )),
-              ),
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.spaceEvenly,
-                  spacing: 5,
-                  children: [
-                    for (final preset in presets)
-                      ChoiceChip(
-                        label: Text('${preset.toStringAsFixed(0)}×'),
-                        selected: (_currentZoom - preset).abs() < 0.06,
-                        onSelected: canZoom ? (_) => unawaited(_applyZoom(preset)) : null,
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        labelStyle: const TextStyle(fontSize: 10, color: Colors.white),
-                        backgroundColor: const Color(0xFF20232D),
-                        selectedColor: const Color(0xFF6846D9),
-                        side: BorderSide.none,
-                      ),
-                  ],
-                ),
-              ),
-              Text(
-                '${_currentZoom.toStringAsFixed(1)}×',
-                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-              ),
+              const Text('التقريب', style: TextStyle(color: Colors.white70, fontSize: 11)),
+              const Spacer(),
+              Text('${value.toStringAsFixed(1)}x',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
             ],
           ),
-          if (canZoom)
-            Slider(
-              value: _currentZoom.clamp(_minZoom, _maxZoom).toDouble(),
-              min: _minZoom,
-              max: _maxZoom,
-              onChanged: (value) => setState(() => _currentZoom = value),
-              onChangeEnd: (value) => unawaited(_applyZoom(value)),
-              activeColor: const Color(0xFF9B7BFF),
-              inactiveColor: Colors.white24,
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              showValueIndicator: ShowValueIndicator.always,
+              activeTrackColor: const Color(0xFF9A72FF),
+              inactiveTrackColor: Colors.white24,
+              thumbColor: const Color(0xFFB58CFF),
+              overlayColor: const Color(0x339A72FF),
             ),
-          if (!canZoom)
-            const Text(
-              'لا يدعم هذا المستشعر التقريب عبر واجهة الكاميرا.',
-              style: TextStyle(color: Colors.white54, fontSize: 10),
+            child: Slider(
+              value: value,
+              min: sliderMin,
+              max: math.max(sliderMin + 0.001, sliderMax),
+              divisions: canZoom ? ((sliderMax - sliderMin) / 0.5).round().clamp(1, 8) : null,
+              label: '${value.toStringAsFixed(1)}x',
+              onChanged: canZoom ? (next) => setState(() => _currentZoom = next) : null,
+              onChangeEnd: canZoom ? _applyZoom : null,
             ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final mark in marks)
+                if (mark >= sliderMin && mark <= sliderMax)
+                  Text(mark.toStringAsFixed(1), style: const TextStyle(color: Colors.white54, fontSize: 8))
+                else
+                  const SizedBox.shrink(),
+            ],
+          ),
         ],
       ),
     );
@@ -1192,9 +1227,9 @@ class _CameraScreenState extends State<CameraScreen>
                 boxShadow: [BoxShadow(color: Color(0x88B68CFF), blurRadius: 24, spreadRadius: 2)],
               )
             : BoxDecoration(
-                color: _selfieFlashColor,
+                color: _selfieFlashColor.withValues(alpha: _selfieFlashIntensity),
                 borderRadius: BorderRadius.circular(22),
-                boxShadow: [BoxShadow(color: _selfieFlashColor.withValues(alpha: 0.72), blurRadius: 24, spreadRadius: 2)],
+                boxShadow: [BoxShadow(color: _selfieFlashColor.withValues(alpha: 0.35 + _selfieFlashIntensity * 0.55), blurRadius: 18 + _selfieFlashIntensity * 28, spreadRadius: 1 + _selfieFlashIntensity * 4)],
               );
         // Reserve only a narrow 5 dp ring for the screen flash. The flash is
         // decorative lighting around the preview, not a second camera frame.
