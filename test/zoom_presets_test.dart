@@ -19,6 +19,12 @@ void main() {
       expect(ZoomPresets.clamp(2.4, 1.0, 5.0), 2.4);
     });
 
+    test('caps selfie and rear zoom independently', () {
+      expect(ZoomPresets.capForLens(12.0, frontCamera: true), 5.0);
+      expect(ZoomPresets.capForLens(12.0, frontCamera: false), 10.0);
+      expect(ZoomPresets.capForLens(4.0, frontCamera: false), 4.0);
+    });
+
     test('handles invalid hardware capability values safely', () {
       expect(ZoomPresets.supported(double.nan, 5.0), isEmpty);
       expect(ZoomPresets.supported(2.0, 1.0), isEmpty);
