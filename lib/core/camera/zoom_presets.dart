@@ -18,6 +18,14 @@ class ZoomPresets {
   }
 
   /// Clamps a requested zoom to the camera's reported capability range.
+  /// Product zoom ceiling: 5x for selfie, 10x for rear camera.
+  /// The physical camera limit may be lower and always takes precedence.
+  static double capForLens(double hardwareMax, {required bool frontCamera}) {
+    if (!hardwareMax.isFinite || hardwareMax < 1.0) return 1.0;
+    final productCap = frontCamera ? 5.0 : 10.0;
+    return hardwareMax < productCap ? hardwareMax : productCap;
+  }
+
   static double clamp(double requested, double minZoom, double maxZoom) {
     if (!requested.isFinite ||
         !minZoom.isFinite ||
