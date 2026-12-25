@@ -8,12 +8,15 @@ class CamStoryApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'CamStory',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark,
-      themeMode: ThemeMode.dark,
-      home: const CameraScreen(),
+    return ValueListenableBuilder<String>(
+      valueListenable: AppTheme.themeName,
+      builder: (context, themeName, _) => MaterialApp(
+        title: 'CamStory',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.forName(themeName),
+        themeMode: ThemeMode.dark,
+        home: const CameraScreen(),
+      ),
     );
   }
 }

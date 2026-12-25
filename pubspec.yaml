@@ -1,20 +1,44 @@
 name: camstory
 description: Professional story camera with filters, beauty, and AR effects
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
-  flutter: '>=3.24.0'
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.47.5'
 
 dependencies:
   flutter:
     sdk: flutter
-  camera: ^0.11.0+2
-  camera_android_camerax: ^0.6.8+1
+
+  # Cross-platform camera stack
+  camera: ^0.12.2
+  camera_android_camerax: ^0.7.2+1
+  # MediaPipe multiclass segmentation provides a dedicated per-pixel face-skin class.
+  face_detection_tflite: ^7.0.3
+  google_mlkit_selfie_segmentation: ^0.12.1
+  flutter_litert: ^4.5.0
+
+  # State, persistence and filesystem
   flutter_riverpod: ^2.5.1
-  permission_handler: ^11.3.1
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  shared_preferences: ^2.3.2
   path_provider: ^2.1.4
+  permission_handler: ^11.3.1
+
+  # Visual effects, image processing and motion
+  image: ^4.2.0
+  flutter_animate: ^4.5.2
+  google_fonts: ^6.2.1
+  collection: ^1.18.0
+
+  # Audio preview and video playback
+  just_audio: ^0.9.42
+  file_picker: ^8.1.7
+  audio_session: ^0.1.21
+  video_player: ^2.9.2
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:

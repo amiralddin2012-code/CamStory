@@ -43,6 +43,15 @@ jobs:
           cache: true
       - name: Generate Android and iOS platform scaffolding
         run: flutter create --org app.camstory --project-name camstory --platforms=android,ios .
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml', 'setup_camstory.sh', '.github/workflows/android.yml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Validate setup script syntax
         run: bash -n setup_camstory.sh
       - name: Apply Android ARM64 and API configuration
@@ -54,9 +63,50 @@ jobs:
       - name: Test
         run: flutter test
       - name: Build release APK (ARM64)
-        run: flutter build apk --release --target-platform android-arm64
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Release build attempt $attempt/4"
+            if flutter build apk --release --target-platform android-arm64; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 4 ]]; then
+              delay=$((30 * (2 ** (attempt - 1))))
+              echo "Gradle build failed; retrying after ${delay}s to allow dependency repositories to recover."
+              sleep "$delay"
+            fi
+          done
+          echo "Release APK build failed after four attempts." >&2
+          exit 1
+      - name: Verify APK signature
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "Android apksigner was not found in the SDK build-tools." >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+      - name: Verify APK package and ABI payload
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("build/app/outputs/flutter-apk/app-release.apk")
+          if not apk.is_file() or apk.stat().st_size < 1_000_000:
+              raise SystemExit("Release APK is missing or unexpectedly small.")
+          with ZipFile(apk) as archive:
+              names = archive.namelist()
+          abi_paths = [name for name in names if name.startswith("lib/") and name.endswith(".so")]
+          abis = {name.split("/")[1] for name in abi_paths}
+          if abis != {"arm64-v8a"}:
+              raise SystemExit(f"Expected ARM64-only native libraries, found: {sorted(abis)}")
+          if "lib/arm64-v8a/libapp.so" not in names:
+              raise SystemExit("Flutter ARM64 app library is missing.")
+          print(f"Verified {apk.stat().st_size} bytes; ABI payload: {sorted(abis)}")
+          PY
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: camstory-android-arm64-release
           path: build/app/outputs/flutter-apk/app-release.apk
