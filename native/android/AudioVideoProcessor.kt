@@ -343,6 +343,7 @@ internal object AudioVideoProcessor {
             var outputTrack = -1
             var submittedFrames = 0L
             BufferedInputStream(FileInputStream(pcmPath)).use { input ->
+                var carry = ByteArray(0)
                 while (!outputDone) {
                     if (!inputDone) {
                         val inputIndex = encoder.dequeueInputBuffer(10000)
@@ -353,18 +354,32 @@ internal object AudioVideoProcessor {
                             val frameBytes = channels * 2
                             val capacity = (min(target.remaining(), 16384) / frameBytes) * frameBytes
                             val bytes = ByteArray(capacity)
-                            val count = input.read(bytes)
-                            if (count <= 0) {
+                            if (carry.isNotEmpty()) {
+                                System.arraycopy(carry, 0, bytes, 0, carry.size)
+                            }
+                            val count = input.read(bytes, carry.size, capacity - carry.size)
+                            if (count < 0) {
+                                check(carry.isEmpty()) { "PCM stream ended in a partial interleaved frame." }
                                 val pts = submittedFrames * 1_000_000L / sampleRate
                                 encoder.queueInputBuffer(inputIndex, 0, 0, pts,
                                     MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true
+                            } else if (count > 0) {
+                                val total = carry.size + count
+                                val aligned = total - (total % frameBytes)
+                                carry = bytes.copyOfRange(aligned, total)
+                                if (aligned > 0) {
+                                    target.put(bytes, 0, aligned)
+                                    val pts = submittedFrames * 1_000_000L / sampleRate
+                                    encoder.queueInputBuffer(inputIndex, 0, aligned, pts, 0)
+                                    submittedFrames += aligned / frameBytes
+                                } else {
+                                    encoder.queueInputBuffer(inputIndex, 0, 0,
+                                        submittedFrames * 1_000_000L / sampleRate, 0)
+                                }
                             } else {
-                                val aligned = count - (count % frameBytes)
-                                target.put(bytes, 0, aligned)
-                                val pts = submittedFrames * 1_000_000L / sampleRate
-                                encoder.queueInputBuffer(inputIndex, 0, aligned, pts, 0)
-                                submittedFrames += aligned / frameBytes
+                                encoder.queueInputBuffer(inputIndex, 0, 0,
+                                    submittedFrames * 1_000_000L / sampleRate, 0)
                             }
                         }
                     }
