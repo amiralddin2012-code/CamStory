@@ -130,7 +130,10 @@ class _FaceStickerPainter extends CustomPainter {
       canvas.rotate(roll);
       canvas.translate(-rect.center.dx, -rect.center.dy);
       _drawFacialFeature(canvas, face, rect);
-      if (preset.id == 'off') continue;
+      if (preset.id == 'off') {
+        canvas.restore();
+        continue;
+      }
 
       final centerX = rect.center.dx;
       final top = rect.top;
