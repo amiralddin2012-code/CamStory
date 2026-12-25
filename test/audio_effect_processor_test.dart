@@ -95,6 +95,8 @@ void main() {
         targetSamples: 4,
         channels: 2,
         mode: AudioMixMode.mix,
+        microphoneGain: 1.0,
+        musicGain: 1.0,
       );
       expect(result, orderedEquals([3000, 3000, 2000, 2000]));
     });
