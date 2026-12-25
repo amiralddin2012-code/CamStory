@@ -193,7 +193,12 @@ class _FaceStickerPainter extends CustomPainter {
   Rect _faceBounds(mp.Face face) {
     final points = face.mesh?.points;
     if (points == null || points.isEmpty) {
-      return face.boundingBox;
+      return Rect.fromLTRB(
+        face.boundingBox.left,
+        face.boundingBox.top,
+        face.boundingBox.right,
+        face.boundingBox.bottom,
+      );
     }
     var left = points.first.x.toDouble();
     var right = left;
@@ -209,7 +214,12 @@ class _FaceStickerPainter extends CustomPainter {
       bottom = math.max(bottom, y);
     }
     if (!left.isFinite || !top.isFinite || right <= left || bottom <= top) {
-      return face.boundingBox;
+      return Rect.fromLTRB(
+        face.boundingBox.left,
+        face.boundingBox.top,
+        face.boundingBox.right,
+        face.boundingBox.bottom,
+      );
     }
     return Rect.fromLTRB(left, top, right, bottom);
   }
