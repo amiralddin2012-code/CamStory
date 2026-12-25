@@ -219,6 +219,7 @@ class _CameraScreenState extends State<CameraScreen>
       ).id;
       _backgroundMusicPath = savedMusicPath;
       _backgroundMusicName = prefs.getString('settings.backgroundMusicName') ?? '';
+      _backgroundMusicEnabled = prefs.getBool('settings.backgroundMusicEnabled') ?? true;
       _musicMode = prefs.getString('settings.musicMode') == 'replace' ? 'replace' : 'mix';
       _microphoneGain = (prefs.getDouble('settings.microphoneGain') ?? 1.0).clamp(0.0, 2.0).toDouble();
       _musicGain = (prefs.getDouble('settings.musicGain') ?? 0.35).clamp(0.0, 2.0).toDouble();
@@ -928,8 +929,13 @@ class _CameraScreenState extends State<CameraScreen>
       final destination = File(
         '${musicDirectory.path}/music_${DateTime.now().microsecondsSinceEpoch}_${safeName.isEmpty ? 'track' : safeName}',
       );
+      final previousPath = _backgroundMusicPath;
       await _audioPreviewEngine.stop();
       await source.copy(destination.path);
+      if (previousPath != null && previousPath != destination.path) {
+        final previousFile = File(previousPath);
+        if (await previousFile.exists()) await previousFile.delete();
+      }
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('settings.backgroundMusicPath', destination.path);
       await prefs.setString('settings.backgroundMusicName', selected.name);
@@ -1396,7 +1402,7 @@ class _CameraScreenState extends State<CameraScreen>
         file.path,
         isVideo: true,
         audioEffectId: _soundEffectsEnabled ? _selectedAudioEffectId : 'original',
-        backgroundMusicPath: _backgroundMusicPath,
+        backgroundMusicPath: _backgroundMusicEnabled ? _backgroundMusicPath : null,
         musicMode: _musicMode,
         microphoneGain: _microphoneGain,
         musicGain: _musicGain,
