@@ -54,7 +54,9 @@ internal object AudioVideoProcessor {
                     microphoneGain in 0.0..2.0 && musicGain in 0.0..2.0) {
                     "Audio gain values must be between 0 and 2."
                 }
-                val microphone = decodeTrackToPcm(source.absolutePath, micPcm.absolutePath)
+                val microphone = if (musicMode == "mix") {
+                    decodeTrackToPcm(source.absolutePath, micPcm.absolutePath)
+                } else null
                 val background = decodeTrackToPcm(music.absolutePath, musicPcm.absolutePath)
                     ?: throw IllegalArgumentException("The selected file has no decodable audio track.")
                 val durationUs = getVideoDurationUs(source.absolutePath)
@@ -175,6 +177,10 @@ internal object AudioVideoProcessor {
                                 pcmEncoding = decodedFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
                             }
                             require(channels in 1..2) { "Decoded audio must be mono or stereo." }
+                            require(pcmEncoding == AudioFormat.ENCODING_PCM_16BIT ||
+                                pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                "The device decoder returned an unsupported PCM encoding."
+                            }
                         }
                         outputIndex >= 0 -> {
                             if (info.size > 0) {
@@ -263,6 +269,9 @@ internal object AudioVideoProcessor {
     ) {
         val outputRate = microphone?.sampleRate ?: music.sampleRate
         val outputChannels = microphone?.channels ?: music.channels
+        require(outputRate in 8000..96000) {
+            "The selected audio sample rate is outside the supported AAC export range."
+        }
         val targetFrames = (durationUs * outputRate / 1_000_000L).coerceAtLeast(1L)
         val micCursor = microphone?.let { PcmFileCursor(it) }
         val musicCursor = PcmFileCursor(music)
