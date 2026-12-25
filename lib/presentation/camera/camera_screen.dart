@@ -1278,6 +1278,7 @@ class _CameraScreenState extends State<CameraScreen>
                 BackgroundBlurOverlay(
                   mask: _backgroundMaskImage!,
                   sigma: _backgroundEffectId == 'strong' ? 18 : 8,
+                  mirror: _isFrontCamera,
                 ),
               if (_hasActiveFaceEffects && _faceImageSize != null)
                 Positioned.fill(child: FaceFilterOverlay(
