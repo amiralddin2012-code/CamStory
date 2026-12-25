@@ -629,49 +629,59 @@ class _CameraScreenState extends State<CameraScreen>
         controller.value.isStreamingImages) return;
     try {
       await controller.startImageStream((CameraImage image) async {
-        FaceDetectionFrame? frame;
+        // Publish face tracking as soon as its inference completes. Do not make
+        // the AR/beauty overlay wait for the separate background segmentation
+        // pass on every camera frame.
         if (_hasActiveFaceEffects) {
           _faceFilterService ??= FaceFilterService();
-          frame = await _faceFilterService?.process(
-            image, camera, controller.value.deviceOrientation,
-            includeSkinMask: _activeSkinTone.id != 'off' || _activeFaceFilter.id == 'beauty_glow',
+          final frame = await _faceFilterService?.process(
+            image,
+            camera,
+            controller.value.deviceOrientation,
+            includeSkinMask: _activeSkinTone.id != 'off' ||
+                _activeFaceFilter.id == 'beauty_glow',
             requireIris: _activeFaceFilter.id.startsWith('eyes_'),
           );
+          if (frame != null &&
+              mounted &&
+              identical(_controller, controller)) {
+            final previousSkinMask = _skinMaskImage;
+            setState(() {
+              _detectedFaces = _faceSmoother.apply(
+                frame.faces,
+                _faceClock.elapsedMicroseconds / 1000000.0,
+              );
+              _faceImageSize = frame.imageSize;
+              _skinMaskImage = frame.skinMask ?? previousSkinMask;
+            });
+            if (frame.skinMask != null &&
+                previousSkinMask != null &&
+                previousSkinMask != frame.skinMask) {
+              previousSkinMask.dispose();
+            }
+          }
         }
 
-        ui.Image? nextBackgroundMask;
-        if (_backgroundEffectId != 'off') {
-          _backgroundSegmentationService ??= BackgroundSegmentationService();
-          nextBackgroundMask = await _backgroundSegmentationService!.process(
-            image, camera, controller.value.deviceOrientation,
-          );
+        // Background segmentation is intentionally published independently:
+        // its slower mask must not delay face landmarks and sticker movement.
+        if (_backgroundEffectId == 'off') return;
+        _backgroundSegmentationService ??= BackgroundSegmentationService();
+        final nextBackgroundMask =
+            await _backgroundSegmentationService!.process(
+          image,
+          camera,
+          controller.value.deviceOrientation,
+        );
+        if (nextBackgroundMask == null) return;
+        if (!mounted ||
+            !identical(_controller, controller) ||
+            _backgroundEffectId == 'off') {
+          nextBackgroundMask.dispose();
+          return;
         }
-        if ((frame == null && nextBackgroundMask == null) ||
-            !mounted || !identical(_controller, controller)) return;
-
-        final previousSkinMask = _skinMaskImage;
         final previousBackgroundMask = _backgroundMaskImage;
-        setState(() {
-          if (frame != null) {
-            _detectedFaces = _faceSmoother.apply(
-              frame.faces,
-              _faceClock.elapsedMicroseconds / 1000000.0,
-            );
-            _faceImageSize = frame.imageSize;
-            _skinMaskImage = frame.skinMask ?? previousSkinMask;
-          }
-          if (nextBackgroundMask != null) {
-            _backgroundMaskImage = nextBackgroundMask;
-          }
-        });
-        if (frame?.skinMask != null &&
-            previousSkinMask != null &&
-            previousSkinMask != frame!.skinMask) {
-          previousSkinMask.dispose();
-        }
-        if (nextBackgroundMask != null && previousBackgroundMask != null) {
-          previousBackgroundMask.dispose();
-        }
+        setState(() => _backgroundMaskImage = nextBackgroundMask);
+        previousBackgroundMask?.dispose();
       });
     } catch (error) {
       if (mounted) _showSnack('تعذر تشغيل أدوات التتبع والعزل على هذا الجهاز: $error');
