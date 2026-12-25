@@ -7,9 +7,15 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.File
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -21,16 +27,50 @@ import kotlin.math.tanh
  * to AAC before both tracks are muxed into a new MP4.
  */
 internal object AudioVideoProcessor {
-    fun process(context: Context, sourcePath: String, effectId: String): String {
-        if (effectId == "original") return sourcePath
+    fun process(
+        context: Context,
+        sourcePath: String,
+        effectId: String,
+        musicPath: String? = null,
+        musicMode: String = "mix",
+        microphoneGain: Double = 1.0,
+        musicGain: Double = 0.35
+    ): String {
+        if (effectId == "original" && musicPath.isNullOrBlank()) return sourcePath
         val source = File(sourcePath)
         require(source.isFile) { "Source video does not exist." }
         val token = System.nanoTime().toString()
         val processedAudio = File(context.cacheDir, "camstory_audio_" + token + ".mp4")
         val output = File(context.cacheDir, "camstory_video_" + token + ".mp4")
+        val micPcm = File(context.cacheDir, "camstory_mic_" + token + ".pcm")
+        val musicPcm = File(context.cacheDir, "camstory_music_" + token + ".pcm")
+        val mixedPcm = File(context.cacheDir, "camstory_mix_" + token + ".pcm")
         try {
-            val encoded = transcodeAudio(source.absolutePath, processedAudio.absolutePath, effectId)
-            if (!encoded) return sourcePath
+            if (!musicPath.isNullOrBlank()) {
+                val music = File(musicPath)
+                require(music.isFile) { "Selected background music file does not exist." }
+                require(musicMode == "mix" || musicMode == "replace") { "Unknown music mix mode." }
+                require(microphoneGain.isFinite() && musicGain.isFinite() &&
+                    microphoneGain in 0.0..2.0 && musicGain in 0.0..2.0) {
+                    "Audio gain values must be between 0 and 2."
+                }
+                val microphone = decodeTrackToPcm(source.absolutePath, micPcm.absolutePath)
+                val background = decodeTrackToPcm(music.absolutePath, musicPcm.absolutePath)
+                    ?: throw IllegalArgumentException("The selected file has no decodable audio track.")
+                val durationUs = getVideoDurationUs(source.absolutePath)
+                mixPcmFiles(
+                    microphone, background, mixedPcm.absolutePath, durationUs,
+                    musicMode, microphoneGain, musicGain, effectId
+                )
+                encodePcmToAac(
+                    mixedPcm.absolutePath, processedAudio.absolutePath,
+                    microphone?.sampleRate ?: background.sampleRate,
+                    microphone?.channels ?: background.channels
+                )
+            } else {
+                val encoded = transcodeAudio(source.absolutePath, processedAudio.absolutePath, effectId)
+                if (!encoded) return sourcePath
+            }
             muxVideoAndAudio(source.absolutePath, processedAudio.absolutePath, output.absolutePath)
             return output.absolutePath
         } catch (error: Throwable) {
@@ -39,6 +79,325 @@ internal object AudioVideoProcessor {
             throw error
         } finally {
             processedAudio.delete()
+            micPcm.delete()
+            musicPcm.delete()
+            mixedPcm.delete()
+        }
+    }
+
+
+    private data class PcmTrackInfo(
+        val path: String,
+        val sampleRate: Int,
+        val channels: Int,
+        val frames: Long
+    )
+
+    private fun getVideoDurationUs(path: String): Long {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(path)
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                if ((format.getString(MediaFormat.KEY_MIME) ?: "").startsWith("video/") &&
+                    format.containsKey(MediaFormat.KEY_DURATION)) {
+                    return format.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1L)
+                }
+            }
+        } finally {
+            extractor.release()
+        }
+        throw IllegalStateException("Could not determine the recorded video duration.")
+    }
+
+    /** Decode an audio track to a disk-backed PCM16 stream; never retain a whole song in RAM. */
+    private fun decodeTrackToPcm(inputPath: String, pcmPath: String): PcmTrackInfo? {
+        val extractor = MediaExtractor()
+        var decoder: MediaCodec? = null
+        var sampleRate = 0
+        var channels = 0
+        var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+        var inputDone = false
+        var outputDone = false
+        var guard = 0
+        try {
+            extractor.setDataSource(inputPath)
+            var track = -1
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                if ((format.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) {
+                    track = i
+                    break
+                }
+            }
+            if (track < 0) return null
+            extractor.selectTrack(track)
+            val format = extractor.getTrackFormat(track)
+            val mime = format.getString(MediaFormat.KEY_MIME)
+                ?: throw IllegalStateException("Audio MIME type is missing.")
+            sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            require(sampleRate in 8000..192000 && channels in 1..2) {
+                "Only mono/stereo audio from 8 kHz to 192 kHz is supported."
+            }
+            decoder = MediaCodec.createDecoderByType(mime)
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            BufferedOutputStream(FileOutputStream(pcmPath)).use { output ->
+                val info = MediaCodec.BufferInfo()
+                while (!outputDone) {
+                    if (++guard > 500000) throw IllegalStateException("Audio decoding timed out.")
+                    if (!inputDone) {
+                        val inputIndex = decoder!!.dequeueInputBuffer(10000)
+                        if (inputIndex >= 0) {
+                            val input = decoder!!.getInputBuffer(inputIndex)
+                                ?: throw IllegalStateException("Audio decoder input buffer is unavailable.")
+                            input.clear()
+                            val size = extractor.readSampleData(input, 0)
+                            if (size < 0) {
+                                decoder!!.queueInputBuffer(inputIndex, 0, 0, 0L,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                decoder!!.queueInputBuffer(inputIndex, 0, size,
+                                    extractor.sampleTime.coerceAtLeast(0L), extractor.sampleFlags)
+                                extractor.advance()
+                            }
+                        }
+                    }
+                    val outputIndex = decoder!!.dequeueOutputBuffer(info, 10000)
+                    when {
+                        outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val decodedFormat = decoder!!.outputFormat
+                            sampleRate = decodedFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            channels = decodedFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            if (decodedFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                pcmEncoding = decodedFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            }
+                            require(channels in 1..2) { "Decoded audio must be mono or stereo." }
+                        }
+                        outputIndex >= 0 -> {
+                            if (info.size > 0) {
+                                val buffer = decoder!!.getOutputBuffer(outputIndex)
+                                    ?: throw IllegalStateException("Decoded audio buffer is unavailable.")
+                                buffer.position(info.offset)
+                                buffer.limit(info.offset + info.size)
+                                val bytes = ByteArray(info.size)
+                                buffer.get(bytes)
+                                output.write(toPcm16(bytes, pcmEncoding, channels))
+                            }
+                            outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                            decoder!!.releaseOutputBuffer(outputIndex, false)
+                        }
+                    }
+                }
+            }
+            val file = File(pcmPath)
+            val frameBytes = channels * 2
+            val frames = file.length() / frameBytes
+            require(frames > 0) { "Decoded audio track is empty." }
+            return PcmTrackInfo(pcmPath, sampleRate, channels, frames)
+        } finally {
+            try { decoder?.stop() } catch (_: Throwable) {}
+            try { decoder?.release() } catch (_: Throwable) {}
+            extractor.release()
+        }
+    }
+
+    private class PcmFileCursor(private val track: PcmTrackInfo) : AutoCloseable {
+        private val file = RandomAccessFile(track.path, "r")
+        private val blockFrames = 4096L
+        private var cachedStart = -1L
+        private var cached = ShortArray(0)
+
+        private fun sample(frame: Long, channel: Int): Double {
+            if (frame < 0 || frame >= track.frames) return 0.0
+            val blockStart = (frame / blockFrames) * blockFrames
+            if (blockStart != cachedStart) {
+                val count = min(blockFrames, track.frames - blockStart).toInt()
+                val bytes = ByteArray(count * track.channels * 2)
+                file.seek(blockStart * track.channels * 2L)
+                file.readFully(bytes)
+                cached = ShortArray(count * track.channels)
+                for (i in cached.indices) {
+                    cached[i] = (((bytes[i * 2 + 1].toInt() shl 8) or
+                        (bytes[i * 2].toInt() and 0xff)).toShort())
+                }
+                cachedStart = blockStart
+            }
+            val index = ((frame - cachedStart).toInt() * track.channels) +
+                channel.coerceIn(0, track.channels - 1)
+            return cached[index].toDouble()
+        }
+
+        fun sampleAt(position: Double, outputChannel: Int, outputChannels: Int): Double {
+            val safe = position.coerceAtLeast(0.0)
+            val first = kotlin.math.floor(safe).toLong()
+            val fraction = safe - first
+            fun mapped(frame: Long): Double {
+                return if (track.channels == 1) {
+                    sample(frame, 0)
+                } else if (outputChannels == 1) {
+                    (sample(frame, 0) + sample(frame, 1)) * 0.5
+                } else {
+                    sample(frame, outputChannel.coerceAtMost(track.channels - 1))
+                }
+            }
+            val a = mapped(first)
+            val b = mapped((first + 1).coerceAtMost(track.frames - 1))
+            return a + (b - a) * fraction
+        }
+
+        override fun close() = file.close()
+    }
+
+    private fun mixPcmFiles(
+        microphone: PcmTrackInfo?,
+        music: PcmTrackInfo,
+        outputPath: String,
+        durationUs: Long,
+        mode: String,
+        microphoneGain: Double,
+        musicGain: Double,
+        effectId: String
+    ) {
+        val outputRate = microphone?.sampleRate ?: music.sampleRate
+        val outputChannels = microphone?.channels ?: music.channels
+        val targetFrames = (durationUs * outputRate / 1_000_000L).coerceAtLeast(1L)
+        val micCursor = microphone?.let { PcmFileCursor(it) }
+        val musicCursor = PcmFileCursor(music)
+        val dsp = PcmDsp(effectId, outputRate, outputChannels)
+        val chunkFrames = 1024
+        var frameOffset = 0L
+        try {
+            BufferedOutputStream(FileOutputStream(outputPath)).use { output ->
+                while (frameOffset < targetFrames) {
+                    val frames = min(chunkFrames.toLong(), targetFrames - frameOffset).toInt()
+                    val micBytes = ByteArray(frames * outputChannels * 2)
+                    if (mode == "mix" && microphone != null) {
+                        val cursor = micCursor!!
+                        for (frame in 0 until frames) {
+                            val absolute = frameOffset + frame
+                            val sourcePosition = absolute.toDouble() * microphone.sampleRate / outputRate
+                            for (channel in 0 until outputChannels) {
+                                val value = cursor.sampleAt(sourcePosition, channel, outputChannels)
+                                    .toInt().coerceIn(-32768, 32767)
+                                val index = (frame * outputChannels + channel) * 2
+                                micBytes[index] = value.toByte()
+                                micBytes[index + 1] = (value shr 8).toByte()
+                            }
+                        }
+                    }
+                    val effectedMic = if (mode == "mix" && microphone != null) {
+                        dsp.process(micBytes)
+                    } else micBytes
+                    val mixed = ByteArray(frames * outputChannels * 2)
+                    for (frame in 0 until frames) {
+                        val absolute = frameOffset + frame
+                        val musicPosition = (absolute.toDouble() * music.sampleRate / outputRate) %
+                            music.frames.toDouble()
+                        for (channel in 0 until outputChannels) {
+                            val index = (frame * outputChannels + channel) * 2
+                            val mic = if (mode == "mix" && microphone != null) {
+                                (((effectedMic[index + 1].toInt() shl 8) or
+                                    (effectedMic[index].toInt() and 0xff)).toShort()).toDouble() *
+                                    microphoneGain
+                            } else 0.0
+                            val song = musicCursor.sampleAt(musicPosition, channel, outputChannels) *
+                                musicGain
+                            val value = (mic + song).roundToInt().coerceIn(-32768, 32767)
+                            mixed[index] = value.toByte()
+                            mixed[index + 1] = (value shr 8).toByte()
+                        }
+                    }
+                    output.write(mixed)
+                    frameOffset += frames
+                }
+            }
+        } finally {
+            micCursor?.close()
+            musicCursor.close()
+        }
+    }
+
+    private fun encodePcmToAac(
+        pcmPath: String,
+        outputPath: String,
+        sampleRate: Int,
+        channels: Int
+    ) {
+        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels)
+        format.setInteger(MediaFormat.KEY_AAC_PROFILE, 2)
+        format.setInteger(MediaFormat.KEY_BIT_RATE, 160000)
+        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+        try {
+            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
+            muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val info = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var outputTrack = -1
+            var submittedFrames = 0L
+            BufferedInputStream(FileInputStream(pcmPath)).use { input ->
+                while (!outputDone) {
+                    if (!inputDone) {
+                        val inputIndex = encoder.dequeueInputBuffer(10000)
+                        if (inputIndex >= 0) {
+                            val target = encoder.getInputBuffer(inputIndex)
+                                ?: throw IllegalStateException("AAC input buffer is unavailable.")
+                            target.clear()
+                            val frameBytes = channels * 2
+                            val capacity = (min(target.remaining(), 16384) / frameBytes) * frameBytes
+                            val bytes = ByteArray(capacity)
+                            val count = input.read(bytes)
+                            if (count <= 0) {
+                                val pts = submittedFrames * 1_000_000L / sampleRate
+                                encoder.queueInputBuffer(inputIndex, 0, 0, pts,
+                                    MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                val aligned = count - (count % frameBytes)
+                                target.put(bytes, 0, aligned)
+                                val pts = submittedFrames * 1_000_000L / sampleRate
+                                encoder.queueInputBuffer(inputIndex, 0, aligned, pts, 0)
+                                submittedFrames += aligned / frameBytes
+                            }
+                        }
+                    }
+                    val outputIndex = encoder.dequeueOutputBuffer(info, 10000)
+                    when {
+                        outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            if (muxerStarted) throw IllegalStateException("AAC output format changed twice.")
+                            outputTrack = muxer.addTrack(encoder.outputFormat)
+                            muxer.start()
+                            muxerStarted = true
+                        }
+                        outputIndex >= 0 -> {
+                            val buffer = encoder.getOutputBuffer(outputIndex)
+                                ?: throw IllegalStateException("AAC output buffer is unavailable.")
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0
+                            if (info.size > 0) {
+                                check(muxerStarted && outputTrack >= 0) { "AAC muxer is not ready." }
+                                buffer.position(info.offset)
+                                buffer.limit(info.offset + info.size)
+                                muxer.writeSampleData(outputTrack, buffer, info)
+                            }
+                            outputDone = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                            encoder.releaseOutputBuffer(outputIndex, false)
+                        }
+                    }
+                }
+            }
+            check(muxerStarted) { "AAC encoder produced no output track." }
+        } finally {
+            try { encoder.stop() } catch (_: Throwable) {}
+            try { encoder.release() } catch (_: Throwable) {}
+            try { if (muxerStarted) muxer?.stop() } catch (_: Throwable) {}
+            try { muxer?.release() } catch (_: Throwable) {}
         }
     }
 
